@@ -1,22 +1,40 @@
-"""Store contract: every Store implementation must pass this. Add new stores to STORES."""
+"""Store contract: every Store implementation must pass this. Postgres runs only when DATABASE_URL is set
+(the schema must already be migrated: `alembic upgrade head`)."""
+import os
 from decimal import Decimal as D
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.allocation import allocate
 from app.main import app
 from app.storage import MemoryStore, Store
 from app.storage.deps import get_store
 
-STORES = {"memory": MemoryStore}
+PG_URL = os.getenv("DATABASE_URL")
+needs_pg = pytest.mark.skipif(not PG_URL, reason="DATABASE_URL not set")
 BILLING_KEYS = {"day", "date", "service", "resource", "team", "cost"}
 EVENT_KEYS = {"day", "hour", "customer", "feature", "task", "model", "input_tokens", "output_tokens", "retries", "latency_ms"}
 UTIL_KEYS = {"day", "node", "util"}
 
 
-@pytest.fixture(params=list(STORES))
-def store(request):
-    return STORES[request.param]()
+@pytest.fixture(scope="session")
+def pg_store():
+    from app.seed import seed
+    from app.storage.postgres import PostgresStore, make_engine
+    engine = make_engine(PG_URL)
+    seed(engine)
+    return PostgresStore(engine)
+
+
+@pytest.fixture(scope="session")
+def mem_store():
+    return MemoryStore()
+
+
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=needs_pg)])
+def store(request, mem_store):
+    return mem_store if request.param == "memory" else request.getfixturevalue("pg_store")
 
 
 def test_implements_protocol(store):
@@ -24,10 +42,10 @@ def test_implements_protocol(store):
 
 
 @pytest.mark.parametrize("method,keys", [("billing", BILLING_KEYS), ("events", EVENT_KEYS), ("utilization", UTIL_KEYS)])
-def test_returns_nonempty_dicts_with_generator_keys(store, method, keys):
+def test_returns_nonempty_dicts_with_exact_generator_keys(store, method, keys):
     rows = getattr(store, method)()
     assert isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows)
-    assert keys <= set(rows[0]) and keys <= set(rows[-1])
+    assert set(rows[0]) == keys and set(rows[-1]) == keys
 
 
 def test_billing_total_is_positive_decimal(store):
@@ -38,14 +56,26 @@ def test_repeated_calls_are_equal(store):
     assert store.billing() == store.billing() and store.events() == store.events() and store.utilization() == store.utilization()
 
 
+def test_zero_leakage_on_every_store(store):
+    alloc, _ = allocate(store.billing(), store.events())
+    assert sum(alloc.values()) == sum(D(str(r["cost"])) for r in store.billing())
+
+
 def test_get_store_is_cached_memory_by_default(monkeypatch):
     monkeypatch.delenv("ALLOC8_STORE", raising=False)
     assert isinstance(get_store(), MemoryStore) and get_store() is get_store()
 
 
 def test_get_store_rejects_unsupported_kind(monkeypatch):
-    monkeypatch.setenv("ALLOC8_STORE", "postgres")
+    monkeypatch.setenv("ALLOC8_STORE", "mongodb")
     with pytest.raises(RuntimeError):
+        get_store()
+
+
+def test_postgres_kind_requires_database_url(monkeypatch):
+    monkeypatch.setenv("ALLOC8_STORE", "postgres")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
         get_store()
 
 
@@ -61,3 +91,48 @@ def test_endpoints_read_from_the_injected_store():
         assert TestClient(app).get("/v1/costs?group_by=team").json() == {"platform": "10.0"}
     finally:
         app.dependency_overrides.clear()
+
+
+# ---- memory vs postgres parity (same seed must give the same data) ----
+@needs_pg
+def test_parity_billing(mem_store, pg_store):
+    m, p = mem_store.billing(), pg_store.billing()
+    assert len(m) == len(p)
+    for a, b in zip(m, p):
+        assert {k: a[k] for k in BILLING_KEYS - {"cost"}} == {k: b[k] for k in BILLING_KEYS - {"cost"}}
+        assert D(str(a["cost"])) == b["cost"]  # compared as Decimal, not as strings
+
+
+@needs_pg
+def test_parity_events_and_utilization(mem_store, pg_store):
+    assert mem_store.events() == pg_store.events()
+    assert mem_store.utilization() == pg_store.utilization()
+
+
+def _returning(store):
+    return lambda: store  # closure: a lambda default arg would be treated as a request parameter
+
+
+@needs_pg
+@pytest.mark.parametrize("path", ["/v1/costs?group_by=team", "/v1/costs?group_by=service", "/v1/costs?group_by=day",
+                                  "/v1/unit-economics?by=customer", "/v1/unit-economics?by=model"])
+def test_parity_api_responses(path, mem_store, pg_store):
+    out = {}
+    for name, s in (("mem", mem_store), ("pg", pg_store)):
+        app.dependency_overrides[get_store] = _returning(s)
+        try:
+            out[name] = TestClient(app).get(path).json()
+        finally:
+            app.dependency_overrides.clear()
+    assert out["mem"].keys() == out["pg"].keys()
+    def num(v): return {k: D(x) if isinstance(x, str) else {kk: D(vv) if isinstance(vv, str) else vv for kk, vv in x.items()}
+                        for k, x in v.items()}
+    assert num(out["mem"]) == num(out["pg"])
+
+
+@needs_pg
+def test_seed_is_idempotent(pg_store):
+    from app.seed import seed
+    before = (len(pg_store.billing()), len(pg_store.events()), len(pg_store.utilization()))
+    seed(pg_store._engine)
+    assert (len(pg_store.billing()), len(pg_store.events()), len(pg_store.utilization())) == before

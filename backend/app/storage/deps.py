@@ -11,10 +11,21 @@ def _memory_store() -> Store:
     return MemoryStore()
 
 
+@lru_cache(maxsize=1)
+def _postgres_store(url: str) -> Store:
+    from .postgres import PostgresStore, make_engine
+    return PostgresStore(make_engine(url))
+
+
 def get_store() -> Store:
     """FastAPI dependency. ALLOC8_STORE=memory|postgres (default memory). Tests override via
     app.dependency_overrides[get_store]."""
     kind = os.getenv("ALLOC8_STORE", "memory").strip().lower()
     if kind == "memory":
         return _memory_store()
-    raise RuntimeError(f"Unsupported ALLOC8_STORE={kind!r}: only 'memory' exists in this commit.")
+    if kind == "postgres":
+        url = os.getenv("DATABASE_URL")
+        if not url:
+            raise RuntimeError("ALLOC8_STORE=postgres requires DATABASE_URL to be set")
+        return _postgres_store(url)
+    raise RuntimeError(f"Unsupported ALLOC8_STORE={kind!r}: use 'memory' or 'postgres'.")
