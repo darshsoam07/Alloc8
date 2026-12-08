@@ -46,3 +46,19 @@ def test_api():
     assert "unallocated" in c.get("/v1/costs").json()
     assert c.post("/v1/route/recommend", json={"task": "classification", "quality_floor": .9, "latency_ms": 5000,
            "avg_in": 900, "avg_out": 300, "current_model": "model-large"}).json()["recommendation"] == "model-small"
+
+def test_route_recommend_validation():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    valid = {"task": "classification", "quality_floor": .9, "latency_ms": 5000,
+             "avg_in": 900, "avg_out": 300, "current_model": "model-large"}
+    ok = c.post("/v1/route/recommend", json=valid)
+    assert ok.status_code == 200
+    assert ok.json()["recommendation"] == "model-small"
+
+    bad_task = c.post("/v1/route/recommend", json={**valid, "task": "unknown-task"})
+    assert bad_task.status_code == 422
+
+    bad_model = c.post("/v1/route/recommend", json={**valid, "current_model": "unknown-model"})
+    assert bad_model.status_code == 422
