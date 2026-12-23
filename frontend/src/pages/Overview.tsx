@@ -9,7 +9,13 @@ import { useUnitEconomics } from "../hooks/useUnitEconomics";
 export function Overview() {
   const team = useCosts("team");
   const cust = useUnitEconomics("customer");
-  return <Page title="Overview" sub="Where spend lands, and what each request costs."><Demo />
-    <h2>Allocated cost by team</h2><Data q={team}>{d => <CostTable data={d} label="Team" flag="unallocated" />}</Data>
-    <h2>Unit economics by customer</h2><Data q={cust}>{d => <UnitTable data={d} label="Customer" />}</Data></Page>;
+  return (
+    <Page title="Overview" sub="Where spend lands, and what each request costs.">
+      <Demo />
+      <h2 className="section-heading">Allocated cost by team</h2>
+      <Data q={team}>{(d) => <CostTable data={d} label="Team" flag="unallocated" />}</Data>
+      <h2 className="section-heading">Unit economics by customer</h2>
+      <Data q={cust}>{(d) => <UnitTable data={d} label="Customer" />}</Data>
+    </Page>
+  );
 }

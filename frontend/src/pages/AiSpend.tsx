@@ -6,8 +6,28 @@ import { UnitTable } from "../components/ui/UnitTable";
 import { useUnitEconomics } from "../hooks/useUnitEconomics";
 
 export function AiSpend() {
-  const [by, setBy] = useState("model"); const q = useUnitEconomics(by);
-  return <Page title="AI spend" sub="Request cost computed by the backend from versioned placeholder prices."><Demo />
-    <label style={{display:"grid",gap:4,maxWidth:200,marginBottom:16}}>Group by<select value={by} onChange={e => setBy(e.target.value)}><option value="model">Model</option><option value="feature">Feature</option><option value="customer">Customer</option></select></label>
-    <Data q={q}>{d => <UnitTable data={d} label={by} />}</Data></Page>;
+  const [by, setBy] = useState("model");
+  const q = useUnitEconomics(by);
+  return (
+    <Page title="AI spend" sub="Request cost computed by the backend from versioned placeholder prices.">
+      <Demo />
+      <div className="mb-4">
+        <div className="seg-group" role="tablist" aria-label="Group AI spend by">
+          {(["model", "feature", "customer"] as const).map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              role="tab"
+              aria-selected={by === opt}
+              onClick={() => setBy(opt)}
+              className={`seg-btn${by === opt ? " active" : ""}`}
+            >
+              {opt === "model" ? "Model" : opt === "feature" ? "Feature" : "Customer"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Data q={q}>{(d) => <UnitTable data={d} label={by} />}</Data>
+    </Page>
+  );
 }

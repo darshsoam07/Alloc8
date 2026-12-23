@@ -1,1 +1,10 @@
-export const Demo = () => <div className="banner">Synthetic demo data from the backend's in-memory generator. Not real financial information.</div>;
+import { Info } from "lucide-react";
+
+export const Demo = () => (
+  <div className="banner">
+    <Info size={16} strokeWidth={1.5} className="text-sky shrink-0" aria-hidden="true" />
+    <span>
+      Synthetic demo data from the backend generator (seed 42). Not real financial information.
+    </span>
+  </div>
+);
