@@ -4,12 +4,13 @@ from typing import Literal
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 from .allocation import allocate
+from .anomalies import build_anomalies
 from .cost import request_cost
 from .routing import recommend
 from .storage import Store
 from .storage.deps import get_store
 
-app = FastAPI(title="AIFinOps")
+app = FastAPI(title="Alloc8")
 
 @app.get("/healthz")
 def health(): return {"ok": True}
@@ -24,6 +25,10 @@ def costs(group_by: Literal["team", "service", "day"] = "team", store: Store = D
     out = defaultdict(D)
     for l in billing: out[l[key]] += D(str(l["cost"]))
     return {str(k): str(v) for k, v in out.items()}
+
+@app.get("/v1/anomalies")
+def anomalies(store: Store = Depends(get_store)):
+    return build_anomalies(store.billing(), store.events(), store.utilization())
 
 @app.get("/v1/unit-economics")
 def unit_economics(by: Literal["customer", "feature", "model"] = "customer", store: Store = Depends(get_store)):

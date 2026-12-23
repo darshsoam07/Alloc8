@@ -1,3 +1,6 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
 :root{--canvas:#f4f1ea;--surface:#fbfaf6;--line:#dcd7cb;--ink:#1b1f1c;--slate:#5b6670;--accent:#1f5d46;--accent-soft:#dfeae3;--warn:#b7791f;--crit:#b42318;
 --s1:4px;--s2:8px;--s3:16px;--s4:24px;--s5:40px;--sans:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:400 14px/1.5 var(--sans)}
@@ -35,3 +38,6 @@ button:disabled{opacity:.65;cursor:wait}
 .nav-header{min-height:40px}.brand{margin:0}.nav-toggle{display:inline-flex;align-items:center;min-height:40px}.nav-content{display:none;padding-top:var(--s3)}.nav-content.open{display:grid}.nav-links{grid-template-columns:repeat(2,minmax(0,1fr))}nav.side a{white-space:normal;min-height:40px;padding:var(--s2);border-inline-start:0}nav.side a.active{border-bottom:0}
 select,input{font-size:16px}main{padding:var(--s3)}form{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.skel{animation:none}}
+
+/* Tailwind theme mapping: exposes the tokens above as utilities. Preflight is intentionally not imported. */
+@theme inline{--color-canvas:var(--canvas);--color-surface:var(--surface);--color-line:var(--line);--color-ink:var(--ink);--color-slate:var(--slate);--color-accent:var(--accent);--color-accent-soft:var(--accent-soft);--color-warn:var(--warn);--color-crit:var(--crit);--font-sans:var(--sans);--font-mono:var(--mono)}

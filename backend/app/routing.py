@@ -3,16 +3,33 @@ from .cost import request_cost
 from .pricing import QUALITY, P95_MS, PRICING
 
 def recommend(task, quality_floor, latency_ms, avg_in, avg_out, current_model):
-    """Cheapest model meeting quality floor and latency. Savings are SIMULATED (mock eval matrix)."""
-    ok = [m for m in PRICING if QUALITY[task][m] >= quality_floor and P95_MS[m] <= latency_ms]
-    if not ok:
-        return {"recommendation": None, "reason": "no model meets the quality floor and latency target"}
-    cost = {m: request_cost(m, avg_in, avg_out) for m in ok}
-    ranked = sorted(ok, key=lambda m: cost[m])
-    pick, base = ranked[0], request_cost(current_model, avg_in, avg_out)
+    """Cheapest model meeting quality floor and latency. Savings are SIMULATED (mock eval matrix).
+
+    Besides the recommendation, every model is returned in `candidates` with its constraint flags, so a UI can
+    plot the whole trade-off without recomputing any number. Candidates are listed in PRICING order; `rank` is the
+    position among qualifying models by cost (1 = recommended) and is None for models that do not qualify."""
+    cost_of = {m: request_cost(m, avg_in, avg_out) for m in PRICING}
+    base = cost_of[current_model]
+    meets_q = {m: QUALITY[task][m] >= quality_floor for m in PRICING}
+    meets_l = {m: P95_MS[m] <= latency_ms for m in PRICING}
+    ok = [m for m in PRICING if meets_q[m] and meets_l[m]]
+    ranked = sorted(ok, key=lambda m: cost_of[m])
+    pick = ranked[0] if ranked else None
+
+    def savings(m): return float((1 - cost_of[m] / base) * 100) if base else 0.0
+    def risk(m): return round(QUALITY[task][current_model] - QUALITY[task][m], 3)
+
+    candidates = [{"model": m, "quality": QUALITY[task][m], "p95_ms": P95_MS[m],
+                   "est_cost_per_request": str(cost_of[m]), "est_savings_pct": savings(m), "quality_risk": risk(m),
+                   "meets_quality": meets_q[m], "meets_latency": meets_l[m], "qualifies": m in ok,
+                   "is_recommended": m == pick, "is_current": m == current_model,
+                   "rank": ranked.index(m) + 1 if m in ok else None} for m in PRICING]
+    if not ranked:
+        return {"recommendation": None, "reason": "no model meets the quality floor and latency target",
+                "candidates": candidates}
     return {"recommendation": pick, "runner_up": ranked[1] if len(ranked) > 1 else None,
-            "est_cost_per_request": str(cost[pick]), "current_cost_per_request": str(base),
-            "est_savings_pct": float((1 - cost[pick] / base) * 100) if base else 0.0,
-            "quality_risk": round(QUALITY[task][current_model] - QUALITY[task][pick], 3),
+            "est_cost_per_request": str(cost_of[pick]), "current_cost_per_request": str(base),
+            "est_savings_pct": savings(pick), "quality_risk": risk(pick),
             "simulated": True,
-            "reason": f"cheapest of {len(ok)} models meeting quality>={quality_floor} and p95<={latency_ms}ms"}
+            "reason": f"cheapest of {len(ok)} models meeting quality>={quality_floor} and p95<={latency_ms}ms",
+            "candidates": candidates}
