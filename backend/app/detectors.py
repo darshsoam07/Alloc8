@@ -2,10 +2,10 @@ import statistics as st
 from collections import defaultdict
 
 def cost_spikes(billing, window=14, z=3.0):
-    daily = defaultdict(float)
+    daily = defaultdict(float)  # detection statistics are float by design; costs may arrive as Decimal (PostgresStore)
     for l in billing:
         if l["team"] != "shared":
-            daily[(l["service"], l["day"])] += l["cost"]
+            daily[(l["service"], l["day"])] += float(l["cost"])
     out = []
     for svc in {s for s, _ in daily}:
         series = [daily[(svc, d)] for d in sorted(d for s, d in daily if s == svc)]
@@ -31,5 +31,5 @@ def token_runaways(events, mult=10):
     return [{"customer": c, "day": d, "hour": h} for (c, d, h), v in hourly.items() if v > mult * base[c]]
 
 def untagged_pct(billing):
-    tot = sum(l["cost"] for l in billing if l["team"] != "shared")
-    return 100 * sum(l["cost"] for l in billing if l["team"] is None) / tot
+    tot = sum(float(l["cost"]) for l in billing if l["team"] != "shared")
+    return 100 * sum(float(l["cost"]) for l in billing if l["team"] is None) / tot  # float on every store

@@ -136,3 +136,46 @@ def test_seed_is_idempotent(pg_store):
     before = (len(pg_store.billing()), len(pg_store.events()), len(pg_store.utilization()))
     seed(pg_store._engine)
     assert (len(pg_store.billing()), len(pg_store.events()), len(pg_store.utilization())) == before
+
+
+# ---- anomaly detection must behave identically on every store ----
+def test_detectors_run_on_every_store(store):
+    from app.detectors import cost_spikes, idle_gpus, token_runaways, untagged_pct
+    billing, events, util = store.billing(), store.events(), store.utilization()
+    assert {"service": "checkout-api", "day": 61} in cost_spikes(billing)
+    assert {i["node"] for i in idle_gpus(util)} == {"gpu-node-02"}
+    assert {r["customer"] for r in token_runaways(events)} == {"c-017"}
+    pct = untagged_pct(billing)
+    assert isinstance(pct, float) and 14 <= pct <= 16  # float on every store, never Decimal
+
+
+def _anomalies(store):
+    app.dependency_overrides[get_store] = _returning(store)
+    try:
+        r = TestClient(app).get("/v1/anomalies")
+        assert r.status_code == 200
+        return r.json()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_anomalies_endpoint_finds_all_four_planted_anomalies_on_every_store(store):
+    body = _anomalies(store)
+    assert {(a["type"], a["entity"]) for a in body["alerts"]} == {
+        ("cost_spike", "checkout-api"), ("idle_gpu", "gpu-node-02"),
+        ("token_runaway", "c-017"), ("untagged_spend", "billing")}
+    assert body["summary"]["total"] == 4
+
+
+@needs_pg
+def test_parity_detector_outputs(mem_store, pg_store):
+    from app import detectors
+    for name, source in (("cost_spikes", "billing"), ("idle_gpus", "utilization"),
+                         ("token_runaways", "events"), ("untagged_pct", "billing")):
+        fn = getattr(detectors, name)
+        assert fn(getattr(mem_store, source)()) == fn(getattr(pg_store, source)()), name
+
+
+@needs_pg
+def test_parity_anomalies_response_is_exactly_equal(mem_store, pg_store):
+    assert _anomalies(mem_store) == _anomalies(pg_store)  # money is strings, so this is exact, not approximate
