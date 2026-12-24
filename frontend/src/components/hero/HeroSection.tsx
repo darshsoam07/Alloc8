@@ -1,7 +1,11 @@
+import { Suspense, lazy } from "react";
 import { Link } from "react-router-dom";
 import type { AnomaliesResponse, Costs, TelemetrySource, UnitRow } from "../../api";
 import { BrandMark } from "../BrandMark";
-import { TopologyCanvas } from "./TopologyCanvas";
+
+const TopologyCanvas = lazy(() =>
+  import("./TopologyCanvas").then((m) => ({ default: m.TopologyCanvas }))
+);
 
 type HeroProps = {
   teamCosts: Costs;
@@ -96,11 +100,30 @@ export function HeroSection({
             </p>
           </div>
 
-          <TopologyCanvas
-            teamTotals={teamCosts}
-            gpuTotalUsd={gpuTotal}
-            unattributedUsd={unattributed}
-          />
+          <Suspense
+            fallback={
+              <div className="tech-frame">
+                <span className="corner-bracket hero-bracket tl" aria-hidden="true" />
+                <span className="corner-bracket hero-bracket tr" aria-hidden="true" />
+                <span className="corner-bracket hero-bracket bl" aria-hidden="true" />
+                <span className="corner-bracket hero-bracket br" aria-hidden="true" />
+                <div
+                  className="hero-stage flex items-center justify-center font-mono text-xs"
+                  style={{ color: "var(--muted-mono)" }}
+                  aria-busy="true"
+                >
+                  <div className="hero-stage-grid" aria-hidden="true" />
+                  <span className="relative z-10">Loading topology stage...</span>
+                </div>
+              </div>
+            }
+          >
+            <TopologyCanvas
+              teamTotals={teamCosts}
+              gpuTotalUsd={gpuTotal}
+              unattributedUsd={unattributed}
+            />
+          </Suspense>
         </div>
 
         <div className="telemetry-strip">

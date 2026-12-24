@@ -1,12 +1,16 @@
+import { Suspense, lazy } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { Sidebar } from "./components/layout/Sidebar";
 import { AiSpend } from "./pages/AiSpend";
 import { Allocations } from "./pages/Allocations";
 import { AnomaliesPage } from "./pages/AnomaliesPage";
-import { LandingPage } from "./pages/LandingPage";
 import { ModelAdvisor } from "./pages/ModelAdvisor";
 import { Overview } from "./pages/Overview";
 import { PlannedPage } from "./pages/PlannedPage";
+
+const LandingPage = lazy(() =>
+  import("./pages/LandingPage").then((m) => ({ default: m.LandingPage }))
+);
 
 function ConsoleShell() {
   return (
@@ -22,7 +26,22 @@ function ConsoleShell() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<LandingPage />} />
+      <Route
+        path="/"
+        element={
+          <Suspense
+            fallback={
+              <div
+                className="min-h-screen"
+                style={{ backgroundColor: "var(--canvas)", color: "var(--muted)" }}
+                aria-busy="true"
+              />
+            }
+          >
+            <LandingPage />
+          </Suspense>
+        }
+      />
       <Route element={<ConsoleShell />}>
         <Route path="/overview" element={<Overview />} />
         <Route path="/ai-spend" element={<AiSpend />} />
