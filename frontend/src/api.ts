@@ -1,3 +1,5 @@
+import { SNAPSHOT_READINESS } from "./data/snapshots";
+
 export type Costs = Record<string, string>;
 export type UnitRow = { requests: number; cost: string; cost_per_request: string };
 
@@ -89,4 +91,86 @@ export async function withFallback<T>(loader: () => Promise<T>, fallback: T): Pr
   } catch {
     return { data: fallback, source: "snapshot" };
   }
+}
+
+export interface ReadinessStatus {
+  ok: boolean;
+  store_backend: "memory" | "postgres" | string;
+  db_reachable: boolean;
+  alembic_revision: string | null;
+  alembic_expected_head: string;
+  schema_at_head: boolean;
+  row_counts: {
+    billing: number;
+    events: number;
+    utilization: number;
+  };
+}
+
+export interface BillingIngestRow {
+  source: string;
+  source_row_key: string;
+  day: number;
+  charge_date: string;
+  service: string;
+  resource: string;
+  team: string;
+  billed_cost: string;
+}
+
+export interface EventIngestRow {
+  source: string;
+  event_key: string;
+  ts: string;
+  day: number;
+  hour: number;
+  customer: string;
+  feature: string;
+  task: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cached_tokens: number;
+  retries: number;
+  latency_ms: number;
+}
+
+export interface IngestAck {
+  stream: string;
+  received: number;
+  inserted: number;
+  duplicates_skipped: number;
+  store_backend: string;
+}
+
+export async function fetchReadiness() {
+  return withFallback<ReadinessStatus>(async () => {
+    const res = await fetch("/readyz");
+    if (!res.ok) throw new Error(`Readiness probe returned ${res.status}`);
+    return (await res.json()) as ReadinessStatus;
+  }, SNAPSHOT_READINESS as unknown as ReadinessStatus);
+}
+
+export async function ingestBillingBatch(rows: BillingIngestRow[]): Promise<IngestAck> {
+  const res = await fetch("/v1/ingest/billing", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rows }),
+  });
+  if (!res.ok) {
+    throw new Error(`POST /v1/ingest/billing failed (${res.status})`);
+  }
+  return (await res.json()) as IngestAck;
+}
+
+export async function ingestEventsBatch(events: EventIngestRow[]): Promise<IngestAck> {
+  const res = await fetch("/v1/ingest/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ events }),
+  });
+  if (!res.ok) {
+    throw new Error(`POST /v1/ingest/events failed (${res.status})`);
+  }
+  return (await res.json()) as IngestAck;
 }

@@ -25,6 +25,7 @@ const NAV_GROUPS = [
       { to: "/allocations", label: "Allocations", icon: Layers },
       { to: "/model-advisor", label: "Model advisor", icon: GitBranch },
       { to: "/anomalies", label: "Anomalies", icon: AlertTriangle },
+      { to: "/data-sources", label: "Data sources", icon: Database },
     ],
   },
   {
@@ -32,7 +33,6 @@ const NAV_GROUPS = [
     links: [
       { to: "/cloud-costs", label: "Cloud costs", icon: Cloud },
       { to: "/budgets", label: "Budgets", icon: Wallet },
-      { to: "/data-sources", label: "Data sources", icon: Database },
     ],
   },
 ] as const;

@@ -1,4 +1,5 @@
 import os
+import uuid
 
 from sqlalchemy import Engine, create_engine, text
 
@@ -43,3 +44,84 @@ class PostgresStore:
         with self._engine.connect() as c:
             return [{"day": r.day, "node": r.node, "util": float(r.util)}  # a ratio, not money
                     for r in c.execute(text("SELECT day, node, util FROM gpu_utilization ORDER BY id"))]
+
+    def ingest_billing(self, rows: list[dict]) -> dict[str, int]:
+        inserted = 0
+        stmt = text(
+            """
+            INSERT INTO billing_line_items
+                (day, charge_date, service, resource, team, billed_cost, source, source_row_key)
+            VALUES
+                (:day, :charge_date, :service, :resource, :team, :billed_cost, :source, :source_row_key)
+            ON CONFLICT (source, source_row_key) WHERE source_row_key IS NOT NULL
+            DO NOTHING
+            """
+        )
+        engine = getattr(self, "engine", None) or self._engine
+        with engine.begin() as conn:
+            for r in rows:
+                res = conn.execute(
+                    stmt,
+                    {
+                        "day": int(r["day"]),
+                        "charge_date": r["date"],
+                        "service": str(r["service"]),
+                        "resource": str(r["resource"]),
+                        "team": str(r.get("team", "")),
+                        "billed_cost": r["cost"],
+                        "source": str(r["source"]),
+                        "source_row_key": str(r["source_row_key"]),
+                    },
+                )
+                inserted += int(res.rowcount or 0)
+        return {
+            "received": len(rows),
+            "inserted": inserted,
+            "duplicates_skipped": len(rows) - inserted,
+        }
+
+    def ingest_events(self, rows: list[dict]) -> dict[str, int]:
+        inserted = 0
+        stmt = text(
+            """
+            INSERT INTO ai_request_events
+                (event_id, ts, seq, day, hour, customer_id, feature, task, model,
+                 input_tokens, output_tokens, cached_tokens, retries, latency_ms, source, event_key)
+            VALUES
+                (:event_id, :ts, :seq, :day, :hour, :customer_id, :feature, :task, :model,
+                 :input_tokens, :output_tokens, :cached_tokens, :retries, :latency_ms, :source, :event_key)
+            ON CONFLICT (event_key, ts) WHERE event_key IS NOT NULL
+            DO NOTHING
+            """
+        )
+        engine = getattr(self, "engine", None) or self._engine
+        with engine.begin() as conn:
+            for idx, e in enumerate(rows):
+                det_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{e['source']}:{e['event_key']}"))
+                res = conn.execute(
+                    stmt,
+                    {
+                        "event_id": det_uuid,
+                        "ts": e["ts"],
+                        "seq": idx,
+                        "day": int(e["day"]),
+                        "hour": int(e["hour"]),
+                        "customer_id": str(e["customer"]),
+                        "feature": str(e["feature"]),
+                        "task": str(e["task"]),
+                        "model": str(e["model"]),
+                        "input_tokens": int(e["input_tokens"]),
+                        "output_tokens": int(e["output_tokens"]),
+                        "cached_tokens": int(e.get("cached_tokens", 0)),
+                        "retries": int(e.get("retries", 0)),
+                        "latency_ms": int(e["latency_ms"]),
+                        "source": str(e["source"]),
+                        "event_key": str(e["event_key"]),
+                    },
+                )
+                inserted += int(res.rowcount or 0)
+        return {
+            "received": len(rows),
+            "inserted": inserted,
+            "duplicates_skipped": len(rows) - inserted,
+        }

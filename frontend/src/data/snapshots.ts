@@ -422,3 +422,17 @@ export const SNAPSHOT_ROUTE_DEFAULT: Route = {
     }
   ]
 };
+
+export const SNAPSHOT_READINESS = {
+  ok: true,
+  store_backend: "memory",
+  db_reachable: true,
+  alembic_revision: "in-memory",
+  alembic_expected_head: "002_ingest_keys",
+  schema_at_head: true,
+  row_counts: {
+    billing: 1080,
+    events: 22770,
+    utilization: 180,
+  },
+} as const;
