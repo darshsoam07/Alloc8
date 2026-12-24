@@ -37,14 +37,14 @@ export function AnomaliesPage() {
         </div>
         <div className="panel p-5">
           <span className="text-xs text-muted">Estimated waste (USD)</span>
-          <div className="mt-2 mono-num text-2xl font-medium text-warn">
+          <div className="mt-2 mono-num text-2xl font-medium text-crit-ink">
             ${formatDecimalUsd(payload.summary.estimated_waste_usd)}
           </div>
           <span className="text-xs text-muted">Spikes, idle GPU, token runaways</span>
         </div>
         <div className="panel p-5">
           <span className="text-xs text-muted">Unattributed spend (USD)</span>
-          <div className="mt-2 mono-num text-2xl font-medium text-sky">
+          <div className="mt-2 mono-num text-2xl font-medium text-warn-ink">
             ${formatDecimalUsd(payload.summary.unattributed_usd)}
           </div>
           <span className="text-xs text-muted">Missing team tag, not waste</span>
@@ -60,7 +60,7 @@ export function AnomaliesPage() {
                   <span className={`badge ${alert.severity === "critical" ? "badge-crit" : "badge-warn"}`}>
                     {alert.severity}
                   </span>
-                  <span className={`badge ${alert.impact_kind === "unattributed_spend" ? "badge-sky" : ""}`}>
+                  <span className={`badge ${alert.impact_kind === "unattributed_spend" ? "badge-warn" : "badge-crit"}`}>
                     {alert.impact_kind}
                   </span>
                   <span className="mono-num text-xs text-muted">

@@ -179,7 +179,7 @@ export function ChapterRouting() {
               Every candidate returned by POST /v1/route/recommend is plotted directly with quality, p95 latency, cost rank, and constraint flags. No math is recomputed client-side.
             </p>
           </div>
-          <span className="badge badge-sky self-start lg:self-auto">
+          <span className="badge badge-warn self-start lg:self-auto">
             Simulated from mock eval matrix
           </span>
         </div>
@@ -250,10 +250,14 @@ export function ChapterRouting() {
 
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
           {/* Interactive SVG Coordinate Stage */}
-          <div className="lg:col-span-7 panel p-4 min-w-0">
+          <div className="lg:col-span-7 panel tech-frame p-4 min-w-0">
+            <span className="corner-bracket tl" aria-hidden="true" />
+            <span className="corner-bracket tr" aria-hidden="true" />
+            <span className="corner-bracket bl" aria-hidden="true" />
+            <span className="corner-bracket br" aria-hidden="true" />
             <div className="flex items-center justify-between gap-4 mb-3">
               <span className="text-xs text-muted">Quality vs p95 latency (900 in / 300 out tokens)</span>
-              <span className="mono-num text-xs text-muted">
+              <span className="mono-num text-xs text-muted-mono">
                 {routeQ.data.source === "live" ? "Live API" : "Offline fallback"}
               </span>
             </div>
@@ -271,7 +275,7 @@ export function ChapterRouting() {
                   y={PAD.top}
                   width={Math.max(0, latX - PAD.left)}
                   height={Math.max(0, floorY - PAD.top)}
-                  fill="rgba(16, 185, 129, 0.06)"
+                  fill="#ECFDF5"
                 />
 
                 {/* Gridlines */}
@@ -282,14 +286,14 @@ export function ChapterRouting() {
                       x2={W - PAD.right}
                       y1={yPos(q)}
                       y2={yPos(q)}
-                      stroke="rgba(255,255,255,0.06)"
+                      stroke="#E2DFD7"
                       strokeWidth="1"
                     />
                     <text
                       x={PAD.left - 10}
                       y={yPos(q) + 4}
                       textAnchor="end"
-                      fill="#8a93a6"
+                      fill="#78766E"
                       fontSize="11"
                       fontFamily="JetBrains Mono, monospace"
                     >
@@ -304,14 +308,14 @@ export function ChapterRouting() {
                       x2={xPos(ms)}
                       y1={PAD.top}
                       y2={H - PAD.bottom}
-                      stroke="rgba(255,255,255,0.05)"
+                      stroke="#E2DFD7"
                       strokeWidth="1"
                     />
                     <text
                       x={xPos(ms)}
                       y={H - PAD.bottom + 20}
                       textAnchor="middle"
-                      fill="#8a93a6"
+                      fill="#78766E"
                       fontSize="11"
                       fontFamily="JetBrains Mono, monospace"
                     >
@@ -326,8 +330,8 @@ export function ChapterRouting() {
                   x2={W - PAD.right}
                   y1={floorY}
                   y2={floorY}
-                  stroke="#10b981"
-                  strokeWidth="1"
+                  stroke="#059669"
+                  strokeWidth="1.25"
                   strokeDasharray="4 4"
                 />
                 {latencyMs <= X_MAX && (
@@ -336,23 +340,23 @@ export function ChapterRouting() {
                     x2={latX}
                     y1={PAD.top}
                     y2={H - PAD.bottom}
-                    stroke="#38bdf8"
-                    strokeWidth="1"
+                    stroke="#D97706"
+                    strokeWidth="1.25"
                     strokeDasharray="4 4"
                   />
                 )}
 
                 {/* Axes border */}
-                <line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke="rgba(255,255,255,0.14)" />
-                <line x1={PAD.left} x2={W - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} stroke="rgba(255,255,255,0.14)" />
+                <line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke="#C8C4B8" />
+                <line x1={PAD.left} x2={W - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} stroke="#C8C4B8" />
 
                 {/* Snapping technical reticle */}
                 <g ref={reticleRef} transform={`translate(${xPos(600)}, ${yPos(0.93)})`}>
-                  <circle r="18" fill="none" stroke="#10b981" strokeWidth="1" strokeOpacity="0.6" />
-                  <line x1="-26" x2="-12" y1="0" y2="0" stroke="#10b981" strokeWidth="1" />
-                  <line x1="12" x2="26" y1="0" y2="0" stroke="#10b981" strokeWidth="1" />
-                  <line x1="0" x2="0" y1="-26" y2="-12" stroke="#10b981" strokeWidth="1" />
-                  <line x1="0" x2="0" y1="12" y2="26" stroke="#10b981" strokeWidth="1" />
+                  <circle r="18" fill="none" stroke="#059669" strokeWidth="1.25" strokeOpacity="0.65" />
+                  <line x1="-26" x2="-12" y1="0" y2="0" stroke="#059669" strokeWidth="1.25" />
+                  <line x1="12" x2="26" y1="0" y2="0" stroke="#059669" strokeWidth="1.25" />
+                  <line x1="0" x2="0" y1="-26" y2="-12" stroke="#059669" strokeWidth="1.25" />
+                  <line x1="0" x2="0" y1="12" y2="26" stroke="#059669" strokeWidth="1.25" />
                 </g>
 
                 {/* Candidate nodes */}
@@ -360,10 +364,10 @@ export function ChapterRouting() {
                   const cx = xPos(c.p95_ms);
                   const cy = yPos(c.quality);
                   const color = c.is_recommended
-                    ? "#10b981"
+                    ? "#059669"
                     : c.qualifies
-                    ? "#38bdf8"
-                    : "#8a93a6";
+                    ? "#121311"
+                    : "#78766E";
                   const isActive = activeCandidate?.model === c.model;
                   return (
                     <g
@@ -381,14 +385,15 @@ export function ChapterRouting() {
                         }
                       }}
                     >
-                      <circle r={isActive ? 9 : 7} fill="#090a0f" stroke={color} strokeWidth={isActive ? 2.5 : 2} />
+                      <circle r={isActive ? 9 : 7} fill="#FCFBF8" stroke={color} strokeWidth={isActive ? 2.5 : 2} />
                       <circle r={3} fill={color} />
                       <text
                         x={cx > W - 130 ? -14 : 14}
                         y={-10}
                         textAnchor={cx > W - 130 ? "end" : "start"}
-                        fill="#f3f4f6"
+                        fill="#121311"
                         fontSize="12"
+                        fontWeight="500"
                         fontFamily="JetBrains Mono, monospace"
                       >
                         {c.model}
@@ -397,7 +402,7 @@ export function ChapterRouting() {
                         x={cx > W - 130 ? -14 : 14}
                         y={6}
                         textAnchor={cx > W - 130 ? "end" : "start"}
-                        fill="#8a93a6"
+                        fill="#615F58"
                         fontSize="11"
                         fontFamily="JetBrains Mono, monospace"
                       >
@@ -442,7 +447,7 @@ export function ChapterRouting() {
                     <dt className="text-xs text-muted">Simulated savings</dt>
                     <dd
                       className={`m-0 mt-1 mono-num text-base font-medium ${
-                        activeCandidate.est_savings_pct > 0 ? "text-accent" : "text-ink"
+                        activeCandidate.est_savings_pct > 0 ? "text-accent-ink" : "text-ink"
                       }`}
                     >
                       {activeCandidate.est_savings_pct.toFixed(1)}%
@@ -492,7 +497,7 @@ export function ChapterRouting() {
                           <span className={`badge ${c.meets_quality ? "badge-accent" : "badge-crit"}`}>
                             Q {c.meets_quality ? "ok" : "low"}
                           </span>
-                          <span className={`badge ${c.meets_latency ? "badge-sky" : "badge-warn"}`}>
+                          <span className={`badge ${c.meets_latency ? "badge-accent" : "badge-warn"}`}>
                             L {c.meets_latency ? "ok" : "slow"}
                           </span>
                         </div>

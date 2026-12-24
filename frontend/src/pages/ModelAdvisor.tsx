@@ -208,7 +208,7 @@ export function ModelAdvisor() {
                 <p className="mono-num text-sm text-ink-secondary mt-3 mb-0">
                   Est. cost / request: ${r.est_cost_per_request} (current: ${r.current_cost_per_request})
                 </p>
-                <p className="mono-num text-sm text-accent mt-1 mb-0">
+                <p className="mono-num text-sm text-accent-ink mt-1 mb-0">
                   Simulated savings: {r.est_savings_pct?.toFixed(1)}% (quality risk: {r.quality_risk})
                 </p>
                 <p className="text-xs text-muted mt-3 mb-0">
@@ -241,7 +241,7 @@ export function ModelAdvisor() {
                       <td className="num text-ink-secondary">{c.quality.toFixed(2)}</td>
                       <td className="num text-ink-secondary">{c.p95_ms}</td>
                       <td className="num text-ink">${c.est_cost_per_request}</td>
-                      <td className={`num ${c.est_savings_pct > 0 ? "text-accent" : "text-muted"}`}>
+                      <td className={`num ${c.est_savings_pct > 0 ? "text-accent-ink" : "text-muted"}`}>
                         {c.est_savings_pct.toFixed(1)}%
                       </td>
                       <td className="num text-ink">{c.rank ? `#${c.rank}` : "n/a"}</td>

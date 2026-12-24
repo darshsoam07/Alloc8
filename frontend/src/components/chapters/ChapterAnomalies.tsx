@@ -78,20 +78,24 @@ export function ChapterAnomalies() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <span className="badge badge-warn">
+            <span className="badge badge-crit">
               Est. waste <span className="mono-num">${formatDecimalUsd(anomalies.summary.estimated_waste_usd)}</span>
             </span>
-            <span className="badge badge-sky">
+            <span className="badge badge-warn">
               Unattributed <span className="mono-num">${formatDecimalUsd(anomalies.summary.unattributed_usd)}</span>
             </span>
           </div>
         </div>
 
         {/* Scroll-driven 90-day timeline scan stage */}
-        <div className="mt-8 panel p-4 sm:p-5">
+        <div className="mt-8 panel tech-frame p-4 sm:p-5">
+          <span className="corner-bracket tl" aria-hidden="true" />
+          <span className="corner-bracket tr" aria-hidden="true" />
+          <span className="corner-bracket bl" aria-hidden="true" />
+          <span className="corner-bracket br" aria-hidden="true" />
           <div className="flex items-center justify-between gap-4 mb-3">
             <span className="text-xs text-muted">90-day total daily spend (GET /v1/costs?group_by=day) with detector windows</span>
-            <span className="mono-num text-xs text-muted">Day 1 to Day {series.length}</span>
+            <span className="mono-num text-xs text-muted-mono">Day 1 to Day {series.length}</span>
           </div>
 
           <div className="relative w-full overflow-x-auto">
@@ -107,9 +111,9 @@ export function ChapterAnomalies() {
                 y={TL_PAD.top}
                 width={xForDay(60) - xForDay(36)}
                 height={TL_PLOT_H}
-                fill="rgba(245, 158, 11, 0.11)"
+                fill="#FFFBEB"
               />
-              <text x={xForDay(48)} y={TL_PAD.top + 14} textAnchor="middle" fill="#f59e0b" fontSize="11" fontFamily="JetBrains Mono, monospace">
+              <text x={xForDay(48)} y={TL_PAD.top + 14} textAnchor="middle" fill="#B45309" fontSize="11" fontFamily="JetBrains Mono, monospace">
                 idle gpu (36-60)
               </text>
 
@@ -121,13 +125,13 @@ export function ChapterAnomalies() {
                     x2={TL_W - TL_PAD.right}
                     y1={yForCost(v)}
                     y2={yForCost(v)}
-                    stroke="rgba(255,255,255,0.06)"
+                    stroke="#E2DFD7"
                   />
                   <text
                     x={TL_PAD.left - 8}
                     y={yForCost(v) + 4}
                     textAnchor="end"
-                    fill="#8a93a6"
+                    fill="#78766E"
                     fontSize="11"
                     fontFamily="JetBrains Mono, monospace"
                   >
@@ -139,21 +143,21 @@ export function ChapterAnomalies() {
               {/* Daily spend polyline */}
               <polyline
                 fill="none"
-                stroke="#cbd2df"
-                strokeWidth="1.5"
+                stroke="#121311"
+                strokeWidth="1.6"
                 points={polylinePts}
               />
 
               {/* Critical markers: day 61 spike, day 75 token runaway */}
-              <line x1={xForDay(61)} x2={xForDay(61)} y1={TL_PAD.top} y2={TL_H - TL_PAD.bottom} stroke="#ef4444" strokeDasharray="3 3" />
-              <circle cx={xForDay(61)} cy={yForCost(series.find((s) => s.day === 61)?.cost ?? 0)} r="4.5" fill="#ef4444" />
-              <text x={xForDay(61) + 6} y={TL_PAD.top + 28} fill="#ef4444" fontSize="11" fontFamily="JetBrains Mono, monospace">
+              <line x1={xForDay(61)} x2={xForDay(61)} y1={TL_PAD.top} y2={TL_H - TL_PAD.bottom} stroke="#DC2626" strokeDasharray="3 3" />
+              <circle cx={xForDay(61)} cy={yForCost(series.find((s) => s.day === 61)?.cost ?? 0)} r="4.5" fill="#DC2626" />
+              <text x={xForDay(61) + 6} y={TL_PAD.top + 28} fill="#B91C1C" fontSize="11" fontFamily="JetBrains Mono, monospace">
                 d61 spike
               </text>
 
-              <line x1={xForDay(75)} x2={xForDay(75)} y1={TL_PAD.top} y2={TL_H - TL_PAD.bottom} stroke="#ef4444" strokeDasharray="3 3" />
-              <circle cx={xForDay(75)} cy={yForCost(series.find((s) => s.day === 75)?.cost ?? 0)} r="4" fill="#ef4444" />
-              <text x={xForDay(75) + 6} y={TL_PAD.top + 44} fill="#ef4444" fontSize="11" fontFamily="JetBrains Mono, monospace">
+              <line x1={xForDay(75)} x2={xForDay(75)} y1={TL_PAD.top} y2={TL_H - TL_PAD.bottom} stroke="#DC2626" strokeDasharray="3 3" />
+              <circle cx={xForDay(75)} cy={yForCost(series.find((s) => s.day === 75)?.cost ?? 0)} r="4" fill="#DC2626" />
+              <text x={xForDay(75) + 6} y={TL_PAD.top + 44} fill="#B91C1C" fontSize="11" fontFamily="JetBrains Mono, monospace">
                 d75 runaway
               </text>
 
@@ -164,8 +168,8 @@ export function ChapterAnomalies() {
                 x2={TL_PAD.left}
                 y1={TL_PAD.top}
                 y2={TL_H - TL_PAD.bottom}
-                stroke="#10b981"
-                strokeWidth="1.5"
+                stroke="#059669"
+                strokeWidth="2"
               />
 
               {/* X labels */}
@@ -175,7 +179,7 @@ export function ChapterAnomalies() {
                   x={xForDay(d)}
                   y={TL_H - 10}
                   textAnchor="middle"
-                  fill="#8a93a6"
+                  fill="#78766E"
                   fontSize="11"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -212,7 +216,7 @@ export function ChapterAnomalies() {
                   <p className="m-0 mt-2 text-sm font-medium text-ink">{a.title}</p>
                   <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
                     <span className="mono-num">{a.entity}</span>
-                    <span className={a.impact_kind === "unattributed_spend" ? "text-sky" : "text-muted"}>
+                    <span className={a.impact_kind === "unattributed_spend" ? "text-warn-ink" : "text-muted"}>
                       {a.impact_kind}
                     </span>
                   </div>
@@ -226,7 +230,7 @@ export function ChapterAnomalies() {
               <div className="panel p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="m-0 text-lg font-semibold text-ink">{activeAlert.title}</h3>
-                  <span className={`badge ${activeAlert.impact_kind === "unattributed_spend" ? "badge-sky" : "badge-warn"}`}>
+                  <span className={`badge ${activeAlert.impact_kind === "unattributed_spend" ? "badge-warn" : "badge-crit"}`}>
                     {activeAlert.impact_kind}
                   </span>
                 </div>
@@ -280,7 +284,7 @@ export function ChapterAnomalies() {
                         <td className="mono-num text-ink">{k}</td>
                         <td className="num text-ink-secondary">{v.requests.toLocaleString("en-US")}</td>
                         <td className="num text-ink">${v.cost}</td>
-                        <td className={`num ${k === "research-agent" ? "text-crit" : "text-accent"}`}>
+                        <td className={`num ${k === "research-agent" ? "text-crit-ink" : "text-accent-ink"}`}>
                           ${v.cost_per_request}
                         </td>
                       </tr>

@@ -20,13 +20,13 @@ export function CostTable({ data, label, flag }: { data: Costs; label: string; f
             <tr key={k}>
               <td>
                 <span className="font-medium text-ink">{k}</span>
-                {k === flag && <span className="ml-2 badge badge-sky">Unattributed</span>}
+                {k === flag && <span className="ml-2 badge badge-warn">Unattributed</span>}
               </td>
               <td className="num text-ink">${formatDecimalUsd(v)}</td>
               <td>
                 <div className="bar-track" aria-hidden="true">
                   <div
-                    className={`bar-fill${k === flag ? " sky" : ""}`}
+                    className={`bar-fill${k === flag ? " warn" : ""}`}
                     style={{ transform: `scaleX(${Math.max(0.02, ml(v) / max).toFixed(4)})` }}
                   />
                 </div>

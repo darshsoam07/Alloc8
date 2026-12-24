@@ -121,13 +121,13 @@ export function HeroSection({
             </div>
             <div className="telemetry-cell">
               <span className="telemetry-label">Unattributed spend</span>
-              <span className="telemetry-value sky">${unattributed}</span>
+              <span className="telemetry-value warn">${unattributed}</span>
               <span className="telemetry-meta">{untaggedPct}% untagged (not waste)</span>
             </div>
             <div className="telemetry-cell">
               <span className="telemetry-label">Active anomalies</span>
-              <span className="telemetry-value">{anomalies.summary.total} alerts</span>
-              <span className="telemetry-meta warn">
+              <span className="telemetry-value crit">{anomalies.summary.total} alerts</span>
+              <span className="telemetry-meta crit">
                 {anomalies.summary.by_severity.critical} critical, {anomalies.summary.by_severity.warning} warning
               </span>
             </div>

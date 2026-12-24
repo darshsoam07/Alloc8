@@ -123,7 +123,7 @@ export function ChapterAllocation() {
                 >
                   <div className="flex items-center justify-between gap-4">
                     <span className="text-sm font-medium text-ink">Tagged direct spend</span>
-                    <span className="mono-num text-sm text-accent">${fmtCents(summary.taggedDirectCents)}</span>
+                    <span className="mono-num text-sm text-accent-ink">${fmtCents(summary.taggedDirectCents)}</span>
                   </div>
                   <p className="mt-1 text-xs text-muted">
                     Direct team-tagged compute and database lines.
@@ -137,7 +137,7 @@ export function ChapterAllocation() {
                 >
                   <div className="flex items-center justify-between gap-4">
                     <span className="text-sm font-medium text-ink">Shared GPU cluster</span>
-                    <span className="mono-num text-sm text-sky">${fmtCents(summary.sharedGpuCents)}</span>
+                    <span className="mono-num text-sm text-warn-ink">${fmtCents(summary.sharedGpuCents)}</span>
                   </div>
                   <p className="mt-1 text-xs text-muted">
                     gpu-node-01 and gpu-node-02 split by team token share.
@@ -151,7 +151,7 @@ export function ChapterAllocation() {
                 >
                   <div className="flex items-center justify-between gap-4">
                     <span className="text-sm font-medium text-ink">Unattributed spend</span>
-                    <span className="mono-num text-sm text-sky">${fmtCents(summary.unallocatedCents)}</span>
+                    <span className="mono-num text-sm text-warn-ink">${fmtCents(summary.unallocatedCents)}</span>
                   </div>
                   <p className="mt-1 text-xs text-muted">
                     Missing team tag. Reported separately, not classified as waste.
@@ -168,7 +168,11 @@ export function ChapterAllocation() {
 
           {/* Live tabular breakdown */}
           <div className="lg:col-span-7 min-w-0">
-            <div className="table-scroll" role="region" aria-label={`Spend breakdown by ${groupBy}`} tabIndex={0}>
+            <div className="table-scroll tech-frame" role="region" aria-label={`Spend breakdown by ${groupBy}`} tabIndex={0}>
+              <span className="corner-bracket tl" aria-hidden="true" />
+              <span className="corner-bracket tr" aria-hidden="true" />
+              <span className="corner-bracket bl" aria-hidden="true" />
+              <span className="corner-bracket br" aria-hidden="true" />
               <table>
                 <thead>
                   <tr>
@@ -186,7 +190,7 @@ export function ChapterAllocation() {
                     const fillClass = isSpikeDay
                       ? "bar-fill crit"
                       : isUnallocated || isGpu
-                      ? "bar-fill sky"
+                      ? "bar-fill warn"
                       : "bar-fill";
                     return (
                       <tr key={key}>
@@ -195,7 +199,7 @@ export function ChapterAllocation() {
                             {groupBy === "day" ? `Day ${key}` : key}
                           </span>
                           {isUnallocated && (
-                            <span className="ml-2 badge badge-sky">Unattributed</span>
+                            <span className="ml-2 badge badge-warn">Unattributed</span>
                           )}
                           {isGpu && <span className="ml-2 badge">Shared GPU</span>}
                           {isSpikeDay && <span className="ml-2 badge badge-crit">Spike 3.89x</span>}

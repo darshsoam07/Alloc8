@@ -8,7 +8,7 @@ type Props = {
   unattributedUsd: string;
 };
 
-const SCAN_DURATION = 3.4;
+const SCAN_DURATION = 2.9;
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -19,7 +19,8 @@ function easeOutPow(t: number): number {
   return 1 - Math.pow(1 - t, 1.35);
 }
 
-const SOLID_VERTEX = `
+// Solid 3-face architectural maquette shader (no tone-mapping washout, crisp top/mid/shadow value separation)
+const MAQUETTE_VERTEX = `
   varying vec3 vWorldPos;
   varying vec3 vNormal;
   void main() {
@@ -30,28 +31,42 @@ const SOLID_VERTEX = `
   }
 `;
 
-const SOLID_FRAGMENT = `
-  uniform vec3 uColor;
-  uniform float uOpacity;
+const MAQUETTE_FRAGMENT = `
+  uniform vec3 uTopColor;
+  uniform vec3 uMidColor;
+  uniform vec3 uShadowColor;
   uniform vec3 uScanOrigin;
   uniform float uScanRadius;
   uniform float uScanEnabled;
   varying vec3 vWorldPos;
   varying vec3 vNormal;
 
-  bool unscanned(vec3 wp, float lag) {
-    if (uScanEnabled < 0.5) return false;
-    float wobble =
-      sin(wp.y * 0.28 + wp.x * 0.19) * 0.32 +
-      sin(wp.z * 0.41 + wp.y * 0.23) * 0.16;
-    return distance(wp, uScanOrigin) > uScanRadius - lag + wobble;
-  }
-
   void main() {
-    if (unscanned(vWorldPos, 1.65)) discard;
-    float rim = 1.0 - abs(dot(normalize(vNormal), vec3(0.0, 0.25, 0.96)));
-    vec3 col = mix(uColor, vec3(0.95, 0.96, 0.98), rim * 0.18);
-    gl_FragColor = vec4(col, uOpacity);
+    vec3 n = normalize(vNormal);
+    vec3 col;
+    if (n.y > 0.55) {
+      // Crisp top highlight face
+      col = uTopColor;
+    } else if (n.x < -0.35 || n.z < -0.35) {
+      // Left-lit mid face (upper-left key light)
+      col = uMidColor;
+    } else {
+      // Right / front shadow face for clear 3-value architectural separation
+      col = uShadowColor;
+    }
+
+    // Subtle rim along far silhouette edges
+    float rim = smoothstep(0.68, 1.0, 1.0 - abs(dot(n, vec3(0.0, 0.22, 0.97))));
+    col = mix(col, uTopColor, rim * 0.08);
+
+    // Highlight pulse as the scan wavefront sweeps across solid faces (never discards solid blocks)
+    if (uScanEnabled > 0.5) {
+      float d = distance(vWorldPos, uScanOrigin);
+      float band = exp(-pow((d - uScanRadius) / 0.42, 2.0));
+      col = mix(col, vec3(0.02, 0.588, 0.412), band * 0.38);
+    }
+
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
@@ -73,11 +88,11 @@ const WIRE_FRAGMENT = `
 
   void main() {
     float dist = distance(vWorldPos, uScanOrigin);
-    float rim = exp(-pow((dist - uScanRadius) / 0.85, 2.0));
-    float trail = smoothstep(uScanRadius, uScanRadius - 4.2, dist);
-    float alpha = (rim * 1.45 + trail * 0.28) * uWireOpacity;
-    if (alpha < 0.01) discard;
-    gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.95));
+    float rim = exp(-pow((dist - uScanRadius) / 0.55, 2.0));
+    float trail = smoothstep(uScanRadius, uScanRadius - 3.6, dist);
+    float alpha = (rim * 1.0 + trail * 0.36) * uWireOpacity;
+    if (alpha < 0.02) discard;
+    gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 1.0));
   }
 `;
 
@@ -98,21 +113,30 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
     } catch {
       setWebglUnavailable(true);
       return;
     }
 
+    // Transparent canvas lets the crisp #FCFBF9 + 24px #E7E5DE blueprint grid show cleanly underneath
+    renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 60);
-    camera.position.set(0, 1.35, 9.8);
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
+    camera.position.set(0, 1.45, 10.6);
 
     const root = new THREE.Group();
-    root.position.set(-0.28, 0.16, 0);
-    root.rotation.set(0.36, -0.44, 0.02);
+    root.position.set(-0.22, 0.14, 0);
+    root.rotation.set(0.36, -0.46, 0.015);
     scene.add(root);
 
     const nearGroup = new THREE.Group();
@@ -120,31 +144,37 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
     root.add(farGroup);
     root.add(nearGroup);
 
-    // Shared world-space scan conductor uniforms
-    const scanOrigin = new THREE.Vector3(-4.6, -2.5, -2.2);
+    const scanOrigin = new THREE.Vector3(-4.8, -2.6, -2.2);
     const uScanRadius = { value: 0 };
     const uScanEnabled = { value: 1.0 };
     const uWireOpacity = { value: 1.0 };
 
     const disposables: Array<{ dispose: () => void }> = [];
     const cageMeshes: THREE.LineSegments[] = [];
-    const solidMats: THREE.ShaderMaterial[] = [];
 
-    const makeSolidMat = (hex: number, opacity: number) => {
+    // Exact requested 3-face architectural material palettes
+    const PALETTES = {
+      plate: { top: 0xfaf8f3, mid: 0xe2dfd5, shadow: 0xcfcbc0, edge: 0x52525b, edgeOp: 0.68 },
+      emerald: { top: 0x34d399, mid: 0x10b981, shadow: 0x059669, edge: 0x065f46, edgeOp: 0.85 },
+      amber: { top: 0xfbbf24, mid: 0xf59e0b, shadow: 0xd97706, edge: 0x92400e, edgeOp: 0.85 },
+      carbon: { top: 0x3f3f46, mid: 0x27272a, shadow: 0x18181b, edge: 0x18181b, edgeOp: 0.9 },
+    } as const;
+
+    const makeSolidMat = (pal: { top: number; mid: number; shadow: number }) => {
       const m = new THREE.ShaderMaterial({
-        vertexShader: SOLID_VERTEX,
-        fragmentShader: SOLID_FRAGMENT,
+        vertexShader: MAQUETTE_VERTEX,
+        fragmentShader: MAQUETTE_FRAGMENT,
         uniforms: {
-          uColor: { value: new THREE.Color(hex) },
-          uOpacity: { value: opacity },
+          uTopColor: { value: new THREE.Color(pal.top) },
+          uMidColor: { value: new THREE.Color(pal.mid) },
+          uShadowColor: { value: new THREE.Color(pal.shadow) },
           uScanOrigin: { value: scanOrigin },
           uScanRadius,
           uScanEnabled,
         },
-        transparent: true,
-        depthWrite: false,
+        transparent: false,
+        depthWrite: true,
       });
-      solidMats.push(m);
       disposables.push(m);
       return m;
     };
@@ -161,13 +191,32 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
         },
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
       });
       disposables.push(m);
       return m;
     };
 
-    const buildCage = (geom: THREE.BufferGeometry, color: number, parent: THREE.Object3D, pos: THREE.Vector3) => {
+    const addEdgeLines = (
+      geom: THREE.BufferGeometry,
+      parent: THREE.Object3D,
+      pos: THREE.Vector3,
+      hex: number,
+      opacity: number
+    ) => {
+      const edges = new THREE.EdgesGeometry(geom);
+      const mat = new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity });
+      const lines = new THREE.LineSegments(edges, mat);
+      lines.position.copy(pos);
+      parent.add(lines);
+      disposables.push(edges, mat);
+    };
+
+    const buildCage = (
+      geom: THREE.BufferGeometry,
+      color: number,
+      parent: THREE.Object3D,
+      pos: THREE.Vector3
+    ) => {
       const edges = new THREE.EdgesGeometry(geom);
       const wire = new THREE.LineSegments(edges, makeCageMat(color));
       wire.position.copy(pos);
@@ -177,133 +226,196 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
       return wire;
     };
 
-    // Permanent subtle architectural hairline edge helper
-    const addHairline = (geom: THREE.BufferGeometry, parent: THREE.Object3D, pos: THREE.Vector3, hex: number, opacity: number) => {
-      const edges = new THREE.EdgesGeometry(geom);
-      const mat = new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity });
-      const lines = new THREE.LineSegments(edges, mat);
-      lines.position.copy(pos);
-      parent.add(lines);
-      disposables.push(edges, mat);
+    // Soft grounded contact shadow plane helper
+    const addContactShadow = (
+      w: number,
+      d: number,
+      parent: THREE.Object3D,
+      x: number,
+      y: number,
+      z: number,
+      opacity = 0.14
+    ) => {
+      const g = new THREE.PlaneGeometry(w, d);
+      const m = new THREE.MeshBasicMaterial({
+        color: 0x18181b,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(g, m);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      parent.add(mesh);
+      disposables.push(g, m);
     };
 
-    // Layer 0 (Far, top): FOCUS Billing Streams & AI Request Events plane
-    const layerTopGeom = new THREE.BoxGeometry(5.2, 0.12, 3.0);
-    disposables.push(layerTopGeom);
+    // ------------------------------------------------------------
+    // Tier 0 (Top): FOCUS Billing Streams & AI Request Events
+    // ------------------------------------------------------------
+    const layerTopGeom = new THREE.BoxGeometry(5.2, 0.18, 3.0);
     const layerTopPos = new THREE.Vector3(0, 1.55, -0.35);
-    const layerTop = new THREE.Mesh(layerTopGeom, makeSolidMat(0x181b24, 0.85));
+    disposables.push(layerTopGeom);
+    const layerTop = new THREE.Mesh(layerTopGeom, makeSolidMat(PALETTES.plate));
     layerTop.position.copy(layerTopPos);
     farGroup.add(layerTop);
-    addHairline(layerTopGeom, farGroup, layerTopPos, 0x8a93a6, 0.34);
-    buildCage(layerTopGeom, 0x38bdf8, farGroup, layerTopPos);
+    addEdgeLines(layerTopGeom, farGroup, layerTopPos, PALETTES.plate.edge, PALETTES.plate.edgeOp);
+    buildCage(layerTopGeom, 0x059669, farGroup, layerTopPos);
 
-    // Billing stream bars seated on top layer
     const sourceSpecs = [
-      { x: -1.75, w: 0.72, color: 0xf3f4f6 },
-      { x: -0.6, w: 0.96, color: 0x10b981 },
-      { x: 0.65, w: 0.82, color: 0x38bdf8 },
-      { x: 1.75, w: 0.68, color: 0xf59e0b },
+      { x: -1.75, w: 0.78, h: 0.22, pal: PALETTES.carbon },
+      { x: -0.58, w: 0.98, h: 0.24, pal: PALETTES.emerald },
+      { x: 0.65, w: 0.86, h: 0.22, pal: PALETTES.amber },
+      { x: 1.78, w: 0.72, h: 0.22, pal: PALETTES.amber },
     ];
     sourceSpecs.forEach((spec) => {
-      const g = new THREE.BoxGeometry(spec.w, 0.16, 0.42);
-      const p = new THREE.Vector3(spec.x, 1.7, -0.35);
+      const g = new THREE.BoxGeometry(spec.w, spec.h, 0.56);
+      const p = new THREE.Vector3(spec.x, 1.64 + spec.h / 2, -0.35);
       disposables.push(g);
-      const mesh = new THREE.Mesh(g, makeSolidMat(spec.color, 0.28));
+      const mesh = new THREE.Mesh(g, makeSolidMat(spec.pal));
       mesh.position.copy(p);
       farGroup.add(mesh);
-      addHairline(g, farGroup, p, spec.color, 0.65);
+      addEdgeLines(g, farGroup, p, spec.pal.edge, spec.pal.edgeOp);
+      addContactShadow(spec.w + 0.12, 0.68, farGroup, spec.x + 0.04, 1.645, -0.31, 0.12);
     });
 
-    // Layer 1 (Mid): Shared GPU Cluster (gpu-node-01 & gpu-node-02)
-    const gpuPlaneGeom = new THREE.BoxGeometry(4.4, 0.12, 2.5);
-    disposables.push(gpuPlaneGeom);
+    // ------------------------------------------------------------
+    // Tier 1 (Mid): Shared GPU Cluster (gpu-node-01 healthy emerald, gpu-node-02 idle amber)
+    // ------------------------------------------------------------
+    const gpuPlaneGeom = new THREE.BoxGeometry(4.5, 0.18, 2.55);
     const gpuPlanePos = new THREE.Vector3(0, 0.05, 0);
-    const gpuPlane = new THREE.Mesh(gpuPlaneGeom, makeSolidMat(0x11131a, 0.9));
+    disposables.push(gpuPlaneGeom);
+    const gpuPlane = new THREE.Mesh(gpuPlaneGeom, makeSolidMat(PALETTES.plate));
     gpuPlane.position.copy(gpuPlanePos);
     nearGroup.add(gpuPlane);
-    addHairline(gpuPlaneGeom, nearGroup, gpuPlanePos, 0x38bdf8, 0.42);
-    buildCage(gpuPlaneGeom, 0x10b981, nearGroup, gpuPlanePos);
+    addEdgeLines(gpuPlaneGeom, nearGroup, gpuPlanePos, PALETTES.plate.edge, PALETTES.plate.edgeOp);
+    buildCage(gpuPlaneGeom, 0x059669, nearGroup, gpuPlanePos);
 
-    // Two physical GPU node wire cages (gpu-node-01 healthy emerald, gpu-node-02 idle warning amber)
     const nodeSpecs = [
-      { x: -1.05, color: 0x10b981, h: 0.46 }, // gpu-node-01 (~60% util)
-      { x: 1.05, color: 0xf59e0b, h: 0.2 },   // gpu-node-02 (idle warning ~3.6% avg during window)
+      { x: -1.05, w: 1.48, h: 0.48, d: 1.4, pal: PALETTES.emerald }, // gpu-node-01
+      { x: 1.05, w: 1.48, h: 0.24, d: 1.4, pal: PALETTES.amber },    // gpu-node-02 (idle warning)
     ];
     nodeSpecs.forEach((n) => {
-      const ng = new THREE.BoxGeometry(1.5, n.h, 1.45);
-      const np = new THREE.Vector3(n.x, 0.12 + n.h / 2, 0);
+      const ng = new THREE.BoxGeometry(n.w, n.h, n.d);
+      const np = new THREE.Vector3(n.x, 0.14 + n.h / 2, 0);
       disposables.push(ng);
-      const nodeMesh = new THREE.Mesh(ng, makeSolidMat(n.color, 0.2));
+      const nodeMesh = new THREE.Mesh(ng, makeSolidMat(n.pal));
       nodeMesh.position.copy(np);
       nearGroup.add(nodeMesh);
-      addHairline(ng, nearGroup, np, n.color, 0.78);
-      buildCage(ng, n.color, nearGroup, np);
+      addEdgeLines(ng, nearGroup, np, n.pal.edge, n.pal.edgeOp);
+      buildCage(ng, n.pal.edge, nearGroup, np);
+      addContactShadow(n.w + 0.18, n.d + 0.18, nearGroup, n.x + 0.07, 0.145, 0.07, 0.16);
     });
 
-    // Layer 2 (Bottom): Team Allocation Ledger (support-ai, search, platform, unallocated)
-    const ledgerGeom = new THREE.BoxGeometry(5.5, 0.12, 3.2);
-    disposables.push(ledgerGeom);
+    // ------------------------------------------------------------
+    // Tier 2 (Bottom): Team Allocation Ledger (solid emerald + amber unallocated)
+    // ------------------------------------------------------------
+    const ledgerGeom = new THREE.BoxGeometry(5.55, 0.2, 3.25);
     const ledgerPos = new THREE.Vector3(0, -1.5, 0.35);
-    const ledgerPlane = new THREE.Mesh(ledgerGeom, makeSolidMat(0x11131a, 0.9));
+    disposables.push(ledgerGeom);
+    const ledgerPlane = new THREE.Mesh(ledgerGeom, makeSolidMat(PALETTES.plate));
     ledgerPlane.position.copy(ledgerPos);
     nearGroup.add(ledgerPlane);
-    addHairline(ledgerGeom, nearGroup, ledgerPos, 0x8a93a6, 0.32);
-    buildCage(ledgerGeom, 0x10b981, nearGroup, ledgerPos);
+    addEdgeLines(ledgerGeom, nearGroup, ledgerPos, PALETTES.plate.edge, PALETTES.plate.edgeOp);
+    buildCage(ledgerGeom, 0x059669, nearGroup, ledgerPos);
+    // Soft grounded shadow directly beneath bottom architectural slab
+    addContactShadow(5.9, 3.55, nearGroup, 0.14, -1.78, 0.48, 0.1);
 
     const bucketSpecs = [
-      { x: -1.85, w: 1.05, h: 0.52, color: 0x10b981 }, // support-ai
-      { x: -0.62, w: 0.95, h: 0.42, color: 0x10b981 }, // search
-      { x: 0.58, w: 0.85, h: 0.28, color: 0x10b981 },  // platform
-      { x: 1.82, w: 0.85, h: 0.26, color: 0x38bdf8 },  // unallocated (unattributed_spend)
+      { x: -1.85, w: 1.04, h: 0.56, pal: PALETTES.emerald }, // support-ai
+      { x: -0.62, w: 0.96, h: 0.44, pal: PALETTES.emerald }, // search
+      { x: 0.58, w: 0.88, h: 0.3, pal: PALETTES.emerald },   // platform
+      { x: 1.82, w: 0.88, h: 0.28, pal: PALETTES.amber },    // unallocated (unattributed_spend)
     ];
     bucketSpecs.forEach((b) => {
       const bg = new THREE.BoxGeometry(b.w, b.h, 1.35);
-      const bp = new THREE.Vector3(b.x, -1.44 + b.h / 2, 0.35);
+      const bp = new THREE.Vector3(b.x, -1.4 + b.h / 2, 0.35);
       disposables.push(bg);
-      const bMesh = new THREE.Mesh(bg, makeSolidMat(b.color, 0.22));
+      const bMesh = new THREE.Mesh(bg, makeSolidMat(b.pal));
       bMesh.position.copy(bp);
       nearGroup.add(bMesh);
-      addHairline(bg, nearGroup, bp, b.color, 0.72);
+      addEdgeLines(bg, nearGroup, bp, b.pal.edge, b.pal.edgeOp);
+      addContactShadow(b.w + 0.16, 1.5, nearGroup, b.x + 0.06, -1.395, 0.42, 0.15);
     });
 
-    // Routed vertical connector lines showing deterministic zero-leakage flow
-    const flowLineMatEmerald = new THREE.LineBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.42 });
-    const flowLineMatSky = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.48 });
-    disposables.push(flowLineMatEmerald, flowLineMatSky);
+    // ------------------------------------------------------------
+    // High-visibility vertical routing conduits (TubeGeometry so width > 1px on Windows WebGL)
+    // ------------------------------------------------------------
+    const conduitMatCarbon = new THREE.MeshBasicMaterial({ color: 0x18181b, transparent: true, opacity: 0.88 });
+    const conduitMatEmerald = new THREE.MeshBasicMaterial({ color: 0x059669, transparent: true, opacity: 0.94 });
+    const conduitMatAmber = new THREE.MeshBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.94 });
+    disposables.push(conduitMatCarbon, conduitMatEmerald, conduitMatAmber);
 
-    const flowRoutes: Array<[THREE.Vector3[], THREE.LineBasicMaterial]> = [
-      [[new THREE.Vector3(-1.75, 1.49, -0.35), new THREE.Vector3(-1.75, 0.75, -0.15), new THREE.Vector3(-1.05, 0.12, 0)], flowLineMatEmerald],
-      [[new THREE.Vector3(-0.6, 1.49, -0.35), new THREE.Vector3(-0.6, 0.82, -0.15), new THREE.Vector3(-1.05, 0.12, 0)], flowLineMatEmerald],
-      [[new THREE.Vector3(0.65, 1.49, -0.35), new THREE.Vector3(0.65, 0.85, -0.12), new THREE.Vector3(1.05, 0.12, 0)], flowLineMatSky],
-      [[new THREE.Vector3(-1.05, 0.0, 0), new THREE.Vector3(-1.85, -0.82, 0.2), new THREE.Vector3(-1.85, -1.44, 0.35)], flowLineMatEmerald],
-      [[new THREE.Vector3(-1.05, 0.0, 0), new THREE.Vector3(-0.62, -0.82, 0.2), new THREE.Vector3(-0.62, -1.44, 0.35)], flowLineMatEmerald],
-      [[new THREE.Vector3(1.05, 0.0, 0), new THREE.Vector3(0.58, -0.82, 0.2), new THREE.Vector3(0.58, -1.44, 0.35)], flowLineMatEmerald],
-      [[new THREE.Vector3(1.75, 1.49, -0.35), new THREE.Vector3(1.82, -0.25, 0.15), new THREE.Vector3(1.82, -1.44, 0.35)], flowLineMatSky],
+    const anchorGeom = new THREE.SphereGeometry(0.062, 10, 10);
+    const pulseGeom = new THREE.SphereGeometry(0.088, 12, 12);
+    const pulseMatEmerald = new THREE.MeshBasicMaterial({ color: 0x059669 });
+    const pulseMatAmber = new THREE.MeshBasicMaterial({ color: 0xd97706 });
+    const pulseMatCarbon = new THREE.MeshBasicMaterial({ color: 0x18181b });
+    disposables.push(anchorGeom, pulseGeom, pulseMatEmerald, pulseMatAmber, pulseMatCarbon);
+
+    const flowRoutes: Array<{ pts: THREE.Vector3[]; mat: THREE.MeshBasicMaterial; pulseMat: THREE.MeshBasicMaterial }> = [
+      { pts: [new THREE.Vector3(-1.75, 1.46, -0.35), new THREE.Vector3(-1.75, 0.92, -0.2), new THREE.Vector3(-1.05, 0.62, 0)], mat: conduitMatCarbon, pulseMat: pulseMatCarbon },
+      { pts: [new THREE.Vector3(-0.58, 1.46, -0.35), new THREE.Vector3(-0.72, 0.96, -0.18), new THREE.Vector3(-1.05, 0.62, 0)], mat: conduitMatEmerald, pulseMat: pulseMatEmerald },
+      { pts: [new THREE.Vector3(0.65, 1.46, -0.35), new THREE.Vector3(0.82, 0.95, -0.15), new THREE.Vector3(1.05, 0.38, 0)], mat: conduitMatAmber, pulseMat: pulseMatAmber },
+      { pts: [new THREE.Vector3(-1.05, -0.04, 0), new THREE.Vector3(-1.5, -0.45, 0.16), new THREE.Vector3(-1.85, -0.84, 0.35)], mat: conduitMatEmerald, pulseMat: pulseMatEmerald },
+      { pts: [new THREE.Vector3(-1.05, -0.04, 0), new THREE.Vector3(-0.84, -0.48, 0.18), new THREE.Vector3(-0.62, -0.96, 0.35)], mat: conduitMatEmerald, pulseMat: pulseMatEmerald },
+      { pts: [new THREE.Vector3(1.05, -0.04, 0), new THREE.Vector3(0.82, -0.52, 0.18), new THREE.Vector3(0.58, -1.1, 0.35)], mat: conduitMatCarbon, pulseMat: pulseMatEmerald },
+      { pts: [new THREE.Vector3(1.78, 1.46, -0.35), new THREE.Vector3(1.82, 0.25, 0.08), new THREE.Vector3(1.82, -1.12, 0.35)], mat: conduitMatAmber, pulseMat: pulseMatAmber },
     ];
-    flowRoutes.forEach(([pts, mat]) => {
-      const g = new THREE.BufferGeometry().setFromPoints(pts);
-      disposables.push(g);
-      nearGroup.add(new THREE.Line(g, mat));
+
+    const curves = flowRoutes.map((route) => {
+      const curve = new THREE.CatmullRomCurve3(route.pts);
+      const tubeGeom = new THREE.TubeGeometry(curve, 18, 0.02, 6, false);
+      disposables.push(tubeGeom);
+      nearGroup.add(new THREE.Mesh(tubeGeom, route.mat));
+
+      // Anchor node dots at start and end junctions
+      const startDot = new THREE.Mesh(anchorGeom, route.mat);
+      startDot.position.copy(route.pts[0]);
+      const endDot = new THREE.Mesh(anchorGeom, route.mat);
+      endDot.position.copy(route.pts[route.pts.length - 1]);
+      nearGroup.add(startDot, endDot);
+
+      return { curve, pulseMat: route.pulseMat };
     });
 
-    // Subtle moving data pulse beads (only animated when reduced motion is off)
-    const pulseGeom = new THREE.SphereGeometry(0.055, 8, 8);
-    const pulseMatEmerald = new THREE.MeshBasicMaterial({ color: 0x10b981 });
-    const pulseMatSky = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    disposables.push(pulseGeom, pulseMatEmerald, pulseMatSky);
-
-    const curves = flowRoutes.map(([pts]) => new THREE.CatmullRomCurve3(pts));
-    const pulses = curves.map((curve, idx) => {
-      const mesh = new THREE.Mesh(pulseGeom, idx === 2 || idx === 6 ? pulseMatSky : pulseMatEmerald);
+    const pulses = curves.map(({ curve, pulseMat }, idx) => {
+      const mesh = new THREE.Mesh(pulseGeom, pulseMat);
       nearGroup.add(mesh);
-      return { mesh, curve, offset: idx * 0.17, speed: 0.28 + (idx % 3) * 0.06 };
+      return { mesh, curve, offset: idx * 0.17, speed: 0.3 + (idx % 3) * 0.06 };
     });
 
-    let maxRadius = 11.5;
+    // Crisp horizontal scan sweep beam crossing all 3 tiers during Replay scan
+    const beamGeom = new THREE.PlaneGeometry(6.6, 4.2);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0x059669,
+      transparent: true,
+      opacity: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beamEdgesGeom = new THREE.EdgesGeometry(beamGeom);
+    const beamEdgesMat = new THREE.LineBasicMaterial({
+      color: 0x059669,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const scanBeam = new THREE.Group();
+    const beamFill = new THREE.Mesh(beamGeom, beamMat);
+    const beamFrame = new THREE.LineSegments(beamEdgesGeom, beamEdgesMat);
+    scanBeam.add(beamFill, beamFrame);
+    scanBeam.rotation.x = -Math.PI / 2;
+    scanBeam.visible = false;
+    root.add(scanBeam);
+    disposables.push(beamGeom, beamMat, beamEdgesGeom, beamEdgesMat);
+
+    let maxRadius = 11.8;
 
     const recomputeReach = () => {
       root.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(root);
+      const box = new THREE.Box3().setFromObject(nearGroup);
+      const topBox = new THREE.Box3().setFromObject(farGroup);
+      box.union(topBox);
       const corners = [
         new THREE.Vector3(box.min.x, box.min.y, box.min.z),
         new THREE.Vector3(box.max.x, box.min.y, box.min.z),
@@ -314,7 +426,7 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
         new THREE.Vector3(box.min.x, box.max.y, box.max.z),
         new THREE.Vector3(box.max.x, box.max.y, box.max.z),
       ];
-      maxRadius = Math.max(...corners.map((c) => c.distanceTo(scanOrigin))) + 2.1;
+      maxRadius = Math.max(...corners.map((c) => c.distanceTo(scanOrigin))) + 2.2;
     };
 
     const resize = () => {
@@ -323,7 +435,7 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
       renderer.setSize(rect.width, rect.height, false);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       camera.aspect = rect.width / rect.height;
-      camera.position.z = rect.width < 520 ? 12.8 : 10.6;
+      camera.position.z = rect.width < 520 ? 13.0 : 10.6;
       camera.updateProjectionMatrix();
       recomputeReach();
     };
@@ -332,7 +444,6 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
     ro.observe(stage);
     resize();
 
-    // Pointer target state (zero layout reads in pointermove)
     const target = { x: 0, y: 0 };
     const smooth = { x: 0, y: 0 };
 
@@ -360,10 +471,10 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
 
     const applyOrbit = (sx: number, sy: number) => {
       const cx = -sx * 0.72;
-      const cy = 1.35 + sy * 0.42;
+      const cy = 1.45 + sy * 0.42;
       camera.position.x = cx;
       camera.position.y = cy;
-      camera.lookAt(cx * 0.42, (cy - 1.35) * 0.42, 0);
+      camera.lookAt(cx * 0.42, (cy - 1.45) * 0.42, 0);
       nearGroup.rotation.y = sx * 0.055;
       nearGroup.rotation.x = sy * 0.026;
       farGroup.rotation.y = sx * 0.03;
@@ -374,18 +485,19 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
         cage.parent?.remove(cage);
       }
       cageMeshes.length = 0;
+      scanBeam.visible = false;
     };
 
     const drawReducedStill = () => {
-      uScanEnabled.value = 1.0;
-      uScanRadius.value = maxRadius * 0.62;
-      uWireOpacity.value = 0.72;
-      applyOrbit(0.28, -0.12);
+      uScanEnabled.value = 0.0;
+      scanBeam.visible = false;
+      disposeCages();
+      applyOrbit(0.24, -0.1);
       pulses.forEach(({ mesh, curve, offset }) => {
         mesh.position.copy(curve.getPointAt(offset % 1));
       });
       renderer.render(scene, camera);
-      setScanStatus("Static diagnostic view (reduced motion)");
+      setScanStatus("Static architectural view (reduced motion)");
     };
 
     const startScan = () => {
@@ -393,22 +505,23 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
         drawReducedStill();
         return;
       }
-      // Restore cages if previously disposed on replay
       if (cageMeshes.length === 0) {
-        buildCage(layerTopGeom, 0x38bdf8, farGroup, layerTopPos);
-        buildCage(gpuPlaneGeom, 0x10b981, nearGroup, gpuPlanePos);
+        buildCage(layerTopGeom, 0x059669, farGroup, layerTopPos);
+        buildCage(gpuPlaneGeom, 0x059669, nearGroup, gpuPlanePos);
         nodeSpecs.forEach((n) => {
-          const ng = new THREE.BoxGeometry(1.5, n.h, 1.45);
+          const ng = new THREE.BoxGeometry(n.w, n.h, n.d);
           disposables.push(ng);
-          buildCage(ng, n.color, nearGroup, new THREE.Vector3(n.x, 0.12 + n.h / 2, 0));
+          buildCage(ng, n.pal.edge, nearGroup, new THREE.Vector3(n.x, 0.14 + n.h / 2, 0));
         });
-        buildCage(ledgerGeom, 0x10b981, nearGroup, ledgerPos);
+        buildCage(ledgerGeom, 0x059669, nearGroup, ledgerPos);
       }
       scanElapsed = 0;
       scanDone = false;
       uScanEnabled.value = 1.0;
       uWireOpacity.value = 0.0;
       uScanRadius.value = 0.0;
+      scanBeam.visible = true;
+      scanBeam.position.y = -1.75;
       setScanStatus("Scanning FOCUS billing and GPU topology");
     };
 
@@ -425,21 +538,25 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
       const dt = Math.min(1 / 30, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      // Damped pointer orbit (0.055 per 60Hz frame)
       const alpha = 1 - Math.pow(1 - 0.055, dt * 60);
       smooth.x += (target.x - smooth.x) * alpha;
       smooth.y += (target.y - smooth.y) * alpha;
       applyOrbit(smooth.x, smooth.y);
 
-      // Gentle ambient idle drift
-      root.rotation.y = -0.44 + Math.sin(now * 0.00028) * 0.045;
+      root.rotation.y = -0.46 + Math.sin(now * 0.00028) * 0.04;
 
-      // Scan conductor
       if (!scanDone) {
         scanElapsed += dt;
         const t = Math.min(1, scanElapsed / SCAN_DURATION);
         uScanRadius.value = easeOutPow(t) * maxRadius;
-        uWireOpacity.value = Math.min(1, t / 0.06) * (1 - smoothstep(0.72, 1, t));
+        uWireOpacity.value = Math.min(1, t / 0.06) * (1 - smoothstep(0.75, 1, t));
+
+        // Sweep crisp horizontal emerald scan beam cleanly from bottom tier to top tier
+        scanBeam.position.y = -1.75 + t * 3.85;
+        const beamFade = Math.min(1, t / 0.08) * (1 - smoothstep(0.84, 1, t));
+        beamMat.opacity = 0.14 * beamFade;
+        beamEdgesMat.opacity = 0.92 * beamFade;
+
         if (t >= 1) {
           scanDone = true;
           uScanEnabled.value = 0.0;
@@ -448,7 +565,6 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
         }
       }
 
-      // Data stream pulse motion
       flowClock += dt;
       for (const p of pulses) {
         const u = (flowClock * p.speed + p.offset) % 1;
@@ -521,58 +637,60 @@ export function TopologyCanvas({ teamTotals, gpuTotalUsd, unattributedUsd }: Pro
     };
   }, []);
 
-  const topTeams = Object.entries(teamTotals)
-    .filter(([k]) => k !== "unallocated")
-    .length;
+  const topTeams = Object.entries(teamTotals).filter(([k]) => k !== "unallocated").length;
 
   return (
-    <div ref={stageRef} className="hero-stage" role="img" aria-label="Wireframe diagram showing FOCUS billing streams routing across shared GPU nodes into team allocations and unattributed spend">
-      <div className="hero-stage-grid" aria-hidden="true" />
-      {webglUnavailable ? (
-        <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted">
-          Interactive 3D view unavailable in this browser context. Telemetry tables remain live below.
-        </div>
-      ) : (
-        <canvas ref={canvasRef} aria-hidden="true" />
-      )}
-
-      {/* Sparse diagnostic labels anchored to spatial planes */}
-      <div className="pointer-events-none absolute top-4 left-4 flex flex-col gap-1">
-        <span className="stage-chip">
-          FOCUS billing &amp; AI events
-        </span>
-      </div>
-
-      <div className="pointer-events-none absolute top-4 right-4 hidden sm:flex flex-col gap-1 items-end">
-        <span className="stage-chip">
-          Shared GPU <span className="mono-num text-accent">${gpuTotalUsd}</span>
-        </span>
-        <span className="stage-chip text-muted">
-          gpu-node-01 / gpu-node-02
-        </span>
-      </div>
-
-      <div className="pointer-events-none absolute bottom-4 left-4 flex flex-wrap items-center gap-2">
-        <span className="stage-chip">
-          {topTeams} teams allocated
-        </span>
-        <span className="stage-chip stage-chip-sky">
-          Unattributed <span className="mono-num">${unattributedUsd}</span>
-        </span>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => replayFnRef.current?.()}
-        className="stage-replay-btn absolute bottom-4 right-4"
+    <div className="tech-frame">
+      <span className="corner-bracket hero-bracket tl" aria-hidden="true" />
+      <span className="corner-bracket hero-bracket tr" aria-hidden="true" />
+      <span className="corner-bracket hero-bracket bl" aria-hidden="true" />
+      <span className="corner-bracket hero-bracket br" aria-hidden="true" />
+      <div
+        ref={stageRef}
+        className="hero-stage"
+        role="img"
+        aria-label="Architectural maquette diagram showing FOCUS billing streams routing across shared GPU nodes into team allocations and unattributed spend"
       >
-        <RotateCcw size={13} strokeWidth={1.5} aria-hidden="true" />
-        Replay scan
-      </button>
+        <div className="hero-stage-grid" aria-hidden="true" />
+        {webglUnavailable ? (
+          <div className="absolute inset-0 z-[1] flex items-center justify-center p-6 text-center text-sm text-muted">
+            Interactive 3D view unavailable in this browser context. Telemetry tables remain live below.
+          </div>
+        ) : (
+          <canvas ref={canvasRef} className="relative z-[1]" aria-hidden="true" />
+        )}
 
-      <span className="sr-only" aria-live="polite">
-        {scanStatus}
-      </span>
+        <div className="pointer-events-none absolute top-4 left-4 z-10 flex flex-col gap-1">
+          <span className="stage-chip">FOCUS billing &amp; AI events</span>
+        </div>
+
+        <div className="pointer-events-none absolute top-4 right-4 z-10 hidden sm:flex flex-col gap-1 items-end">
+          <span className="stage-chip">
+            Shared GPU <span className="mono-num text-accent-ink">${gpuTotalUsd}</span>
+          </span>
+          <span className="stage-chip text-muted-mono">gpu-node-01 / gpu-node-02</span>
+        </div>
+
+        <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex flex-wrap items-center gap-2">
+          <span className="stage-chip">{topTeams} teams allocated</span>
+          <span className="stage-chip stage-chip-warn">
+            Unattributed <span className="mono-num">${unattributedUsd}</span>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => replayFnRef.current?.()}
+          className="stage-replay-btn absolute bottom-4 right-4 z-10"
+        >
+          <RotateCcw size={13} strokeWidth={1.5} aria-hidden="true" />
+          Replay scan
+        </button>
+
+        <span className="sr-only" aria-live="polite">
+          {scanStatus}
+        </span>
+      </div>
     </div>
   );
 }

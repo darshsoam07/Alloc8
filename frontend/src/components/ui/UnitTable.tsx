@@ -20,7 +20,7 @@ export function UnitTable({ data, label }: { data: Record<string, UnitRow>; labe
               <td className="mono-num text-ink">{k}</td>
               <td className="num text-ink-secondary">{v.requests.toLocaleString("en-US")}</td>
               <td className="num text-ink">${v.cost}</td>
-              <td className="num text-accent">${v.cost_per_request}</td>
+              <td className="num text-accent-ink">${v.cost_per_request}</td>
             </tr>
           ))}
         </tbody>
