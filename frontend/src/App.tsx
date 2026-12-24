@@ -4,6 +4,7 @@ import { Sidebar } from "./components/layout/Sidebar";
 import { AiSpend } from "./pages/AiSpend";
 import { Allocations } from "./pages/Allocations";
 import { AnomaliesPage } from "./pages/AnomaliesPage";
+import { DataSourcesPage } from "./pages/DataSourcesPage";
 import { ModelAdvisor } from "./pages/ModelAdvisor";
 import { Overview } from "./pages/Overview";
 import { PlannedPage } from "./pages/PlannedPage";
@@ -66,15 +67,7 @@ export default function App() {
             />
           }
         />
-        <Route
-          path="/data-sources"
-          element={
-            <PlannedPage
-              title="Data sources"
-              needs="OTLP and billing ingestion with health/validation status (not built)"
-            />
-          }
-        />
+        <Route path="/data-sources" element={<DataSourcesPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

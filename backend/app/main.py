@@ -6,11 +6,16 @@ from pydantic import BaseModel, Field
 from .allocation import allocate
 from .anomalies import build_anomalies
 from .cost import request_cost
+from .ingest import ingest_router
+from .ops import metrics_middleware, ops_router
 from .routing import recommend
 from .storage import Store
 from .storage.deps import get_store
 
 app = FastAPI(title="Alloc8")
+app.middleware("http")(metrics_middleware)
+app.include_router(ops_router)
+app.include_router(ingest_router)
 
 @app.get("/healthz")
 def health(): return {"ok": True}

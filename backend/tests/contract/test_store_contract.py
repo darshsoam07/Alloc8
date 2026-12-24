@@ -1,6 +1,7 @@
 """Store contract: every Store implementation must pass this. Postgres runs only when DATABASE_URL is set
 (the schema must already be migrated: `alembic upgrade head`)."""
 import os
+from datetime import datetime, timezone
 from decimal import Decimal as D
 
 import pytest
@@ -179,3 +180,45 @@ def test_parity_detector_outputs(mem_store, pg_store):
 @needs_pg
 def test_parity_anomalies_response_is_exactly_equal(mem_store, pg_store):
     assert _anomalies(mem_store) == _anomalies(pg_store)  # money is strings, so this is exact, not approximate
+
+
+def test_store_ingest_idempotency_contract(store):
+    billing_batch = [
+        {
+            "source": "contract-suite",
+            "source_row_key": "contract-b-001",
+            "day": 90,
+            "date": "2026-12-25",
+            "service": "checkout-api",
+            "resource": "pod-contract-1",
+            "team": "commerce",
+            "cost": D("33.25"),
+        }
+    ]
+    first_b = store.ingest_billing(billing_batch)
+    second_b = store.ingest_billing(billing_batch)
+    assert first_b == {"received": 1, "inserted": 1, "duplicates_skipped": 0}
+    assert second_b == {"received": 1, "inserted": 0, "duplicates_skipped": 1}
+
+    event_batch = [
+        {
+            "source": "contract-suite",
+            "event_key": "contract-trace-1:span-1",
+            "ts": datetime(2026, 12, 25, 12, 0, tzinfo=timezone.utc),
+            "day": 90,
+            "hour": 12,
+            "customer": "c-001",
+            "feature": "support-bot",
+            "task": "classification",
+            "model": "model-small",
+            "input_tokens": 500,
+            "output_tokens": 120,
+            "cached_tokens": 50,
+            "retries": 0,
+            "latency_ms": 280,
+        }
+    ]
+    first_e = store.ingest_events(event_batch)
+    second_e = store.ingest_events(event_batch)
+    assert first_e == {"received": 1, "inserted": 1, "duplicates_skipped": 0}
+    assert second_e == {"received": 1, "inserted": 0, "duplicates_skipped": 1}

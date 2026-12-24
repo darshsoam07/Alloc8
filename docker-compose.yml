@@ -1,28 +1,47 @@
 services:
   db:
-    image: timescale/timescaledb:2.26.1-pg16   # pinned; keep identical to .github/workflows/ci.yml
+    image: timescale/timescaledb:2.26.1-pg16
     environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alloc8}
       POSTGRES_DB: alloc8
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev}   # dev-only default; set a real value outside local use
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d alloc8"]
       interval: 5s
       timeout: 3s
       retries: 10
+
   api:
-    build: ./backend
-    ports: ["8000:8000"]
+    build:
+      context: ./backend
     environment:
-      ALLOC8_STORE: postgres
-      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-dev}@db:5432/alloc8
-    # migrate, (re)seed the synthetic dataset, then serve. Seeding is idempotent (truncate and reload).
-    command: sh -c "alembic upgrade head && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      ALLOC8_STORE: ${ALLOC8_STORE:-postgres}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-alloc8}@db:5432/alloc8}
     depends_on:
       db:
         condition: service_healthy
+    ports:
+      - "${API_PORT:-8000}:8000"
+    command: >
+      sh -c "alembic upgrade head && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/readyz"]
       interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 40s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build:
+      context: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-5173}:8080"
+
+volumes:
+  pgdata:

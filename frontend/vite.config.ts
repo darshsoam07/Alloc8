@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => {
       proxy: {
         "/v1": { target, changeOrigin: true },
         "/healthz": { target, changeOrigin: true },
+        "/readyz": { target, changeOrigin: true },
+        "/metrics": { target, changeOrigin: true },
       },
     },
   };
