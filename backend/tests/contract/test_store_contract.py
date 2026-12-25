@@ -182,6 +182,30 @@ def test_parity_anomalies_response_is_exactly_equal(mem_store, pg_store):
     assert _anomalies(mem_store) == _anomalies(pg_store)  # money is strings, so this is exact, not approximate
 
 
+@needs_pg
+def test_parity_summary(mem_store, pg_store):
+    def get(store):
+        app.dependency_overrides[get_store] = _returning(store)
+        try:
+            return TestClient(app).get("/v1/summary").json()
+        finally:
+            app.dependency_overrides.clear()
+    assert get(mem_store) == get(pg_store)
+
+
+@needs_pg
+def test_parity_simulate(mem_store, pg_store):
+    def get(store):
+        app.dependency_overrides[get_store] = _returning(store)
+        try:
+            client = TestClient(app)
+            ids = [a["id"] for a in client.get("/v1/anomalies").json()["alerts"]]
+            return client.get("/v1/anomalies/simulate", params=[("alert_id", i) for i in ids]).json()
+        finally:
+            app.dependency_overrides.clear()
+    assert get(mem_store) == get(pg_store)
+
+
 def test_store_ingest_idempotency_contract(store):
     billing_batch = [
         {

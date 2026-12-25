@@ -1,10 +1,10 @@
 from collections import defaultdict
 from decimal import Decimal as D
 from typing import Literal
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Query
 from pydantic import BaseModel, Field
 from .allocation import allocate
-from .anomalies import build_anomalies
+from .anomalies import build_anomalies, simulate
 from .cost import request_cost
 from .ingest import ingest_router
 from .ops import metrics_middleware, ops_router
@@ -31,6 +31,22 @@ def costs(group_by: Literal["team", "service", "day"] = "team", store: Store = D
     for l in billing: out[l[key]] += D(str(l["cost"]))
     return {str(k): str(v) for k, v in out.items()}
 
+@app.get("/v1/anomalies/simulate")
+def anomalies_simulate(alert_id: list[str] = Query(default=[]), store: Store = Depends(get_store)):
+    return simulate(build_anomalies(store.billing(), store.events(), store.utilization()), alert_id)
+
+@app.get("/v1/summary")
+def summary(store: Store = Depends(get_store)):
+    """Headline totals, so the UI never sums money itself. AI request cost is a separate measure from billed spend."""
+    events = store.events()
+    alloc, _ = allocate(store.billing(), events)
+    ai = sum((request_cost(e["model"], e["input_tokens"], e["output_tokens"], 0, e["retries"]) for e in events), D(0))
+    cents = D("0.01")
+    return {"total_spend_usd": str(sum(alloc.values(), D(0)).quantize(cents)),
+            "unallocated_usd": str(alloc.get("unallocated", D(0)).quantize(cents)),
+            "ai_request_cost_usd": str(ai.quantize(cents)), "ai_requests": len(events),
+            "ai_cost_per_request_usd": str((ai / len(events)).quantize(D("0.000001"))) if events else None}
+
 @app.get("/v1/anomalies")
 def anomalies(store: Store = Depends(get_store)):
     return build_anomalies(store.billing(), store.events(), store.utilization())
@@ -50,6 +66,7 @@ class RouteIn(BaseModel):
     avg_in: int = Field(ge=0, le=1_000_000)
     avg_out: int = Field(ge=0, le=1_000_000)
     current_model: Literal["model-small", "model-mid", "model-large"]
+    monthly_requests: int | None = Field(default=None, ge=1, le=1_000_000_000)
 
 @app.post("/v1/route/recommend")
 def route(b: RouteIn): return recommend(**b.model_dump())

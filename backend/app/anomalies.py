@@ -17,6 +17,8 @@ from .cost import request_cost
 
 CENT = D("0.01")
 TENTH = D("0.1")
+IDLE_THRESHOLD = 0.10                # utilisation below this is idle
+DAYS_PER_MONTH = 30                  # run-rate projection for recurring waste
 SPIKE_WINDOW = 14                    # days of history behind a cost-spike baseline (the detector's own window)
 IDLE_REFERENCE_UTIL = D("0.60")      # placeholder healthy GPU utilisation: idle waste = cost x (1 - util / reference)
 
@@ -38,10 +40,12 @@ def _money(x: D) -> str:
     return str(x.quantize(CENT, ROUND_HALF_UP))
 
 
-def _alert(*, type, severity, entity, first_day, last_day, title, impact, kind, basis, details, remediation, id_suffix):
+def _alert(*, type, severity, entity, first_day, last_day, title, impact, kind, basis, details, remediation, id_suffix,
+           run_rate=None, run_rate_basis=None):
     return {"id": f"{type}:{id_suffix}", "type": type, "severity": severity, "title": title, "entity": entity,
             "first_day": first_day, "last_day": last_day, "impact_usd": _money(impact), "impact_kind": kind,
-            "impact_basis": basis, "details": details, "remediation": remediation}
+            "impact_basis": basis, "details": details, "remediation": remediation,
+            "monthly_run_rate_usd": None if run_rate is None else _money(run_rate), "monthly_run_rate_basis": run_rate_basis}
 
 
 # ---------------------------------------------------------------- cost spikes
@@ -55,8 +59,9 @@ def _cost_spike_alerts(billing):
             daily[l["service"]][l["day"]] += _d(l["cost"])
     out = []
     for h in hits:
-        series = [daily[h["service"]][day] for day in sorted(daily[h["service"]])]
-        pos = h["day"] - 1  # the detector reports series position + 1
+        days = sorted(daily[h["service"]])
+        series = [daily[h["service"]][day] for day in days]
+        pos = days.index(h["day"])
         observed, history = series[pos], series[pos - SPIKE_WINDOW:pos]
         baseline = sum(history) / len(history)
         ratio = (observed / baseline).quantize(CENT, ROUND_HALF_UP) if baseline > 0 else None
@@ -89,7 +94,7 @@ def _runs(days):
 
 
 def _idle_gpu_alerts(billing, utilization):
-    hits = detectors.idle_gpus(utilization)
+    hits = detectors.idle_gpus(utilization, thresh=IDLE_THRESHOLD)
     if not hits:
         return []
     flagged = defaultdict(set)
@@ -100,19 +105,24 @@ def _idle_gpu_alerts(billing, utilization):
         if l["resource"] == "gpu":
             cost[(l["service"], l["day"])] += _d(l["cost"])  # no billing line for a node-day means zero impact
     util = {(u["node"], u["day"]): _d(u["util"]) for u in utilization}
+    latest = max(row["day"] for row in [*billing, *utilization])  # dataset-wide, so a silent node is not "ongoing"
     out = []
     for node in sorted(flagged):
         for run in _runs(sorted(flagged[node])):
             impact = sum((cost[(node, day)] * max(D(0), 1 - util[(node, day)] / IDLE_REFERENCE_UTIL) for day in run), D(0))
             avg = (sum(util[(node, day)] for day in run) / len(run)).quantize(D("0.001"), ROUND_HALF_UP)
+            ongoing = run[-1] == latest and util[(node, run[-1])] < _d(IDLE_THRESHOLD)
             out.append(_alert(
+                run_rate=impact / len(run) * DAYS_PER_MONTH,
+                run_rate_basis=f"Average daily idle waste over the flagged days x {DAYS_PER_MONTH}."
+                               + ("" if ongoing else f" This episode ended on day {run[-1]}: it is the rate while idle, not waste still accruing."),
                 type="idle_gpu", severity="critical" if len(run) >= IDLE_CRITICAL_DAYS else "warning", entity=node,
                 first_day=run[0], last_day=run[-1], id_suffix=f"{node}:{run[0]}",
                 title=f"{node} idle for {len(run)} days (average utilisation {(avg * 100).quantize(D(1), ROUND_HALF_UP)}%)",
                 impact=impact, kind="estimated_waste",
                 basis=f"Billed GPU cost on the flagged days x (1 - utilisation / {IDLE_REFERENCE_UTIL} reference utilisation).",
                 details={"flagged_days": len(run), "avg_util": float(avg), "reference_util": float(IDLE_REFERENCE_UTIL),
-                         "billed_usd": _money(sum((cost[(node, day)] for day in run), D(0)))},
+                         "billed_usd": _money(sum((cost[(node, day)] for day in run), D(0))), "ongoing": ongoing},
                 remediation="Consolidate or schedule workloads onto this node, or scale the node pool down. "
                             "Confirm the low utilisation is not a metrics gap before acting."))
     return out
@@ -195,16 +205,36 @@ def _untagged_alerts(billing):
         remediation="Require a team tag at provisioning and backfill the top untagged services listed in the details.")]
 
 
-# ---------------------------------------------------------------- public interface
+# ---------------------------------------------------------------- totals and public interface
+def _totals(selected, all_alerts) -> dict:
+    """Money totals for `selected`. Ongoing state is judged on `all_alerts`, so deselecting a node's live episode
+    never turns that node into a "recurrence". Ended run rates count once per node: its latest selected episode."""
+    total = lambda values: _money(sum((D(v) for v in values), D(0)))
+    live_nodes = {a["entity"] for a in all_alerts if a["type"] == "idle_gpu" and a["details"]["ongoing"]}
+    idle = sorted((a for a in selected if a["type"] == "idle_gpu"), key=lambda a: a["last_day"])
+    ended = {a["entity"]: a["monthly_run_rate_usd"] for a in idle if a["entity"] not in live_nodes}
+    return {"estimated_waste_usd": total(a["impact_usd"] for a in selected if a["impact_kind"] == "estimated_waste"),
+            "unattributed_usd": total(a["impact_usd"] for a in selected if a["impact_kind"] == "unattributed_spend"),
+            "ongoing_monthly_waste_usd": total(a["monthly_run_rate_usd"] for a in idle if a["details"]["ongoing"]),
+            "ended_monthly_run_rate_usd": total(ended.values())}
+
+
 def build_anomalies(billing, events, utilization) -> dict:
     """Run every detector and return {"alerts": [...], "summary": {...}}, most severe and costly first."""
     alerts = [*_cost_spike_alerts(billing), *_idle_gpu_alerts(billing, utilization),
               *_token_runaway_alerts(events), *_untagged_alerts(billing)]
     alerts.sort(key=lambda a: (SEVERITY_RANK[a["severity"]], -D(a["impact_usd"]), a["id"]))
-    waste = sum((D(a["impact_usd"]) for a in alerts if a["impact_kind"] == "estimated_waste"), D(0))
-    unattributed = sum((D(a["impact_usd"]) for a in alerts if a["impact_kind"] == "unattributed_spend"), D(0))
     return {"alerts": alerts,
             "summary": {"total": len(alerts),
                         "by_severity": {s: sum(a["severity"] == s for a in alerts) for s in SEVERITY_RANK},
                         "by_type": {t: sum(a["type"] == t for a in alerts) for t in TYPES},
-                        "estimated_waste_usd": _money(waste), "unattributed_usd": _money(unattributed)}}
+                        **_totals(alerts, alerts)}}
+
+
+def simulate(report, alert_ids) -> dict:
+    """Totals for a selection of a report's alerts. Unknown (stale) ids are reported, not treated as errors."""
+    by_id = {a["id"]: a for a in report["alerts"]}
+    wanted = list(dict.fromkeys(alert_ids))
+    matched = [i for i in wanted if i in by_id]
+    return {"matched_ids": matched, "unknown_ids": [i for i in wanted if i not in by_id],
+            **_totals([by_id[i] for i in matched], report["alerts"])}
