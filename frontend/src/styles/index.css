@@ -1032,6 +1032,421 @@ tbody tr:hover {
   color: var(--crit-ink);
 }
 
+/* Slice 3A/3B Overview & Model Advisor (Daylight Paper-Technical tokens) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: var(--s4);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--muted-mono);
+}
+
+.dot.live {
+  background-color: var(--accent);
+}
+
+.dot.bad {
+  background-color: var(--crit);
+}
+
+.tabs,
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: var(--surface);
+  color: var(--ink-secondary);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.chip:hover:not(:disabled) {
+  color: var(--ink);
+  background-color: var(--hover-tint);
+  border-color: var(--line-hover);
+}
+
+.chip:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.tabs .chip {
+  text-transform: capitalize;
+}
+
+.chip.on {
+  color: var(--accent-ink);
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+section.panel {
+  padding: var(--s5);
+  margin-bottom: var(--s4);
+  min-width: 0;
+}
+
+section.panel header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+
+section.panel h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: var(--s4);
+  margin-bottom: var(--s4);
+}
+
+.kpis .panel,
+.stats .panel {
+  padding: var(--s5);
+  margin: 0;
+  min-width: 0;
+}
+
+.kpis .panel h2,
+.stats .panel h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.kpis .panel.hero {
+  background: linear-gradient(150deg, var(--accent-soft), var(--surface) 60%);
+  border-color: var(--accent-border);
+}
+
+.figure {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 38px;
+  line-height: 1.15;
+  color: var(--ink);
+  margin: var(--s3) 0 var(--s2);
+  overflow-wrap: anywhere;
+}
+
+.figure.small {
+  font-size: 24px;
+}
+
+.figure.warn {
+  color: var(--warn-ink);
+}
+
+.note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.note a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.note strong {
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.bars {
+  list-style: none;
+  margin: var(--s4) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s1) var(--s3);
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.track-fill {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background-color: var(--accent);
+  transform-origin: left center;
+  transition: transform 0.4s var(--ease-out);
+}
+
+.track-fill.crit {
+  background-color: var(--crit);
+}
+
+.readout {
+  margin: 0 0 var(--s2);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.readout strong {
+  color: var(--ink);
+}
+
+.columns {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 140px;
+  padding-top: var(--s2);
+}
+
+.columns i {
+  flex: 1;
+  height: 100%;
+  background-color: var(--line-strong);
+  border-radius: 2px 2px 0 0;
+  transform-origin: bottom center;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.columns i.on {
+  background-color: var(--accent);
+}
+
+.scrub {
+  width: 100%;
+  margin-top: var(--s2);
+  accent-color: var(--accent);
+}
+
+.filter {
+  width: min(280px, 100%);
+  height: 36px;
+  padding-inline: var(--s3);
+  margin-bottom: var(--s3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface-active);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+}
+
+.th-btn {
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.stale {
+  opacity: 0.4;
+}
+
+.figures.stale {
+  visibility: hidden;
+}
+
+.advisor {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+.advisor > * {
+  min-width: 0;
+}
+
+.advisor .panel {
+  padding: var(--s5);
+  margin-bottom: var(--s4);
+}
+
+.advisor form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s3);
+}
+
+.advisor form label {
+  display: grid;
+  gap: var(--s1);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.advisor form select,
+.advisor form input:not([type="range"]) {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  height: 38px;
+  padding-inline: var(--s3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface-active);
+  color: var(--ink);
+  width: 100%;
+}
+
+.advisor form input[aria-invalid="true"] {
+  border-color: var(--crit);
+}
+
+.advisor form input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.advisor form button[type="submit"] {
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 500;
+  height: 40px;
+  padding-inline: var(--s4);
+  border: 1px solid var(--ink);
+  border-radius: var(--r-md);
+  background-color: var(--ink);
+  color: var(--surface);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.advisor form button[type="submit"]:hover:not(:disabled) {
+  background-color: var(--ink-hover);
+}
+
+.advisor form button[type="submit"]:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.advisor .note[role="status"] {
+  margin-bottom: var(--s3);
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--s4);
+  margin-bottom: var(--s4);
+}
+
+.advisor .table-scroll {
+  margin-bottom: var(--s4);
+}
+
+.pareto {
+  width: 100%;
+  height: auto;
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  fill: var(--muted);
+}
+
+.pareto .axis {
+  stroke: var(--line-strong);
+}
+
+.pareto .zone {
+  fill: var(--crit);
+  opacity: 0.08;
+}
+
+.pareto .limit {
+  stroke: var(--crit);
+  stroke-dasharray: 4 4;
+}
+
+.pareto .dot-ok {
+  fill: var(--ink-secondary);
+}
+
+.pareto .dot-off {
+  fill: none;
+  stroke: var(--muted-mono);
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+
+.pareto .dot-rec {
+  fill: var(--accent);
+}
+
+.pareto .ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.pareto .current {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2;
+}
+
+.pareto text.name {
+  fill: var(--ink);
+  font-weight: 500;
+}
+
 /* Site footer */
 .site-footer {
   background-color: var(--well);
@@ -1042,6 +1457,10 @@ tbody tr:hover {
 
 /* Responsive */
 @media (max-width: 1024px) {
+  .advisor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .hero-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s6);
@@ -1115,6 +1534,28 @@ tbody tr:hover {
 
   .console-main {
     padding: var(--s5) var(--s4);
+  }
+
+  .kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figure {
+    font-size: 30px;
+  }
+
+  .chip,
+  .th-btn {
+    min-height: 40px;
+  }
+
+  .pareto {
+    font-size: 18px;
+  }
+
+  .advisor form select,
+  .advisor form input:not([type="range"]) {
+    font-size: 16px;
   }
 
   .advisor-form {

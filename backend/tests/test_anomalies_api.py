@@ -6,8 +6,10 @@ from app.main import app
 from app.storage.deps import get_store
 
 ALERT_KEYS = {"id", "type", "severity", "title", "entity", "first_day", "last_day",
-              "impact_usd", "impact_kind", "impact_basis", "details", "remediation"}
-SUMMARY_KEYS = {"total", "by_severity", "by_type", "estimated_waste_usd", "unattributed_usd"}
+              "impact_usd", "impact_kind", "impact_basis", "details", "remediation",
+              "monthly_run_rate_usd", "monthly_run_rate_basis"}
+SUMMARY_KEYS = {"total", "by_severity", "by_type", "estimated_waste_usd", "unattributed_usd",
+                "ongoing_monthly_waste_usd", "ended_monthly_run_rate_usd"}
 
 
 class _Empty:

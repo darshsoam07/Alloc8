@@ -16,7 +16,8 @@ from app.generator import generate
 CENT = D("0.01")
 MONEY = re.compile(r"^\d+\.\d{2}$")
 ALERT_KEYS = {"id", "type", "severity", "title", "entity", "first_day", "last_day",
-              "impact_usd", "impact_kind", "impact_basis", "details", "remediation"}
+              "impact_usd", "impact_kind", "impact_basis", "details", "remediation",
+              "monthly_run_rate_usd", "monthly_run_rate_basis"}
 TYPES = {"cost_spike", "idle_gpu", "token_runaway", "untagged_spend"}
 
 
@@ -215,7 +216,8 @@ def test_empty_inputs_yield_a_valid_empty_report():
     res = build_anomalies([], [], [])
     assert res["alerts"] == []
     assert res["summary"] == {"total": 0, "by_severity": {"critical": 0, "warning": 0, "info": 0},
-                              "by_type": {t: 0 for t in TYPES}, "estimated_waste_usd": "0.00", "unattributed_usd": "0.00"}
+                              "by_type": {t: 0 for t in TYPES}, "estimated_waste_usd": "0.00", "unattributed_usd": "0.00",
+                              "ongoing_monthly_waste_usd": "0.00", "ended_monthly_run_rate_usd": "0.00"}
 
 
 def test_shared_only_billing_does_not_divide_by_zero():

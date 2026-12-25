@@ -1,8 +1,23 @@
-from decimal import Decimal as D
+from decimal import Decimal as D, ROUND_HALF_UP
 from .cost import request_cost
 from .pricing import QUALITY, P95_MS, PRICING
 
-def recommend(task, quality_floor, latency_ms, avg_in, avg_out, current_model):
+def _add_monthly(result, avg_in, avg_out, current_model, n):
+    """Cents-rounded monthly figures. Savings subtract the rounded costs so the three always reconcile."""
+    cents = lambda m: (request_cost(m, avg_in, avg_out) * n).quantize(D("0.01"), ROUND_HALF_UP)
+    now = cents(current_model)
+    def fields(m):
+        est = None if m is None else cents(m)
+        return {"est_monthly_cost_usd": None if est is None else str(est), "current_monthly_cost_usd": str(now),
+                "est_monthly_savings_usd": None if est is None else str(now - est)}
+    return {**result, **fields(result["recommendation"]),
+            "candidates": [{**c, **fields(c["model"])} for c in result["candidates"]]}
+
+def recommend(task, quality_floor, latency_ms, avg_in, avg_out, current_model, monthly_requests=None):
+    result = _evaluate(task, quality_floor, latency_ms, avg_in, avg_out, current_model)
+    return result if monthly_requests is None else _add_monthly(result, avg_in, avg_out, current_model, monthly_requests)
+
+def _evaluate(task, quality_floor, latency_ms, avg_in, avg_out, current_model):
     """Cheapest model meeting quality floor and latency. Savings are SIMULATED (mock eval matrix).
 
     Besides the recommendation, every model is returned in `candidates` with its constraint flags, so a UI can

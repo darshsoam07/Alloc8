@@ -3,7 +3,13 @@ import { SNAPSHOT_READINESS } from "./data/snapshots";
 export type Costs = Record<string, string>;
 export type UnitRow = { requests: number; cost: string; cost_per_request: string };
 
-export type RouteCandidate = {
+type Monthly = {
+  est_monthly_cost_usd?: string | null;
+  current_monthly_cost_usd?: string;
+  est_monthly_savings_usd?: string | null;
+};
+
+export type RouteCandidate = Monthly & {
   model: string;
   quality: number;
   p95_ms: number;
@@ -17,8 +23,9 @@ export type RouteCandidate = {
   is_current: boolean;
   rank: number | null;
 };
+export type Candidate = RouteCandidate;
 
-export type Route = {
+export type Route = Monthly & {
   recommendation: string | null;
   runner_up?: string | null;
   est_cost_per_request?: string;
@@ -27,7 +34,7 @@ export type Route = {
   quality_risk?: number;
   simulated?: boolean;
   reason: string;
-  candidates?: RouteCandidate[];
+  candidates: RouteCandidate[];
 };
 
 export type RouteIn = {
@@ -37,6 +44,15 @@ export type RouteIn = {
   avg_in: number;
   avg_out: number;
   current_model: "model-small" | "model-mid" | "model-large" | string;
+  monthly_requests?: number;
+};
+
+export type Summary = {
+  total_spend_usd: string;
+  unallocated_usd: string;
+  ai_request_cost_usd: string;
+  ai_requests: number;
+  ai_cost_per_request_usd: string | null;
 };
 
 export type AnomalyAlert = {
@@ -52,6 +68,8 @@ export type AnomalyAlert = {
   impact_basis: string;
   details: Record<string, unknown>;
   remediation: string;
+  monthly_run_rate_usd?: string | null;
+  monthly_run_rate_basis?: string | null;
 };
 
 export type AnomaliesResponse = {
@@ -62,7 +80,19 @@ export type AnomaliesResponse = {
     by_type: Record<"cost_spike" | "idle_gpu" | "token_runaway" | "untagged_spend", number>;
     estimated_waste_usd: string;
     unattributed_usd: string;
+    ongoing_monthly_waste_usd?: string;
+    ended_monthly_run_rate_usd?: string;
   };
+};
+export type Anomalies = AnomaliesResponse;
+
+export type AnomaliesSimulation = {
+  matched_ids: string[];
+  unknown_ids: string[];
+  estimated_waste_usd: string;
+  unattributed_usd: string;
+  ongoing_monthly_waste_usd: string;
+  ended_monthly_run_rate_usd: string;
 };
 
 export type TelemetrySource = "live" | "snapshot";
@@ -74,11 +104,19 @@ async function j<T>(r: Response): Promise<T> {
 }
 
 export const getHealth = () => fetch("/healthz").then(j<{ ok: boolean }>);
+export const getSummary = () => fetch("/v1/summary").then(j<Summary>);
 export const getCosts = (g: string) => fetch(`/v1/costs?group_by=${g}`).then(j<Costs>);
 export const getUnit = (by: string) => fetch(`/v1/unit-economics?by=${by}`).then(j<Record<string, UnitRow>>);
 export const getAnomalies = () => fetch("/v1/anomalies").then(j<AnomaliesResponse>);
-export const recommend = (b: RouteIn) =>
+export const simulateAnomalies = (alertIds: string[], signal?: AbortSignal) => {
+  const params = new URLSearchParams();
+  for (const id of alertIds) params.append("alert_id", id);
+  const qs = params.toString();
+  return fetch(`/v1/anomalies/simulate${qs ? `?${qs}` : ""}`, { signal }).then(j<AnomaliesSimulation>);
+};
+export const recommend = (b: RouteIn, signal?: AbortSignal) =>
   fetch("/v1/route/recommend", {
+    signal,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(b),
